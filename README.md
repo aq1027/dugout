@@ -71,6 +71,10 @@ src/
 └── utils/            # ID generation helpers
 ```
 
+## Planning with Spec Kit
+
+See the [roadmap](docs/ROADMAP.md) and [project constitution](.specify/memory/constitution.md). The repository includes Spec Kit 1.5.1 templates and Codex skills. Work on one spec at a time. Start the next item with `$speckit-specify`, clarify open questions, then use `$speckit-plan`, `$speckit-tasks`, `$speckit-analyze` and `$speckit-implement` on that feature branch. Routine maintenance can use a separate commit.
+
 ## Contributing
 
 1. Clone the repo (`git clone https://github.com/aq1027/dugout.git`)
