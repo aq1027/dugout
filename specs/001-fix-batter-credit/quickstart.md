@@ -1,0 +1,61 @@
+# Validate Spec 001
+
+[UI contract](contracts/scoring.md) · [Data model](data-model.md)
+
+## Run from the repository root
+
+Use Node 24, npm and an isolated browser profile. These instructions target the implementation branch once the planned tests and dev dependencies exist.
+
+```sh
+npm ci
+npm test -- src/engine/__tests__/scenarios-substitutions.test.ts
+npm test -- src/pages/__tests__/GamePage.substitutions.test.tsx src/pages/__tests__/GamePage.pending-play.test.tsx
+npm run check
+npm run preview
+```
+
+First run the new pinch-hit test on the original scoring path. It must fail because the starter remains at the plate. After the fix all tests, lint, type checks and the PWA build must pass. The initial planning baseline was 234 passing tests across 13 files. Both page suites load the shared src/pages/__tests__/gamePageFixture.tsx helper. Run them together to validate the fixture. These files are planned for implementation.
+
+## Set up a repeatable game
+
+Open the preview URL under `/dugout/`. Create two teams with nine active players and two bench players each. Use a standard order without DH or everyone-bats. Put the pitcher ninth and Alex Lee (#1) first. Leave Blake Lee (#11) and Casey (#12) on the bench. Use separate player IDs on each team. Start with empty bases. For the home cases, record three away outs before making the substitution. Use a fresh game for each outcome.
+
+## First appearance · SC-001
+
+Open the batting team's lineup. In slot one choose **SUB → Pinch Hit → Blake**. Verify the highlight and At the Plate show Blake. Record one result per game for each side.
+
+| Input | Expected result for Blake |
+| --- | --- |
+| In Play → 1B → Record Play | One AB, one hit, on first |
+| Ball four times | One walk, zero AB, on first |
+| HBP | One HBP, zero AB, on first |
+| Looking three times | One AB, one strikeout, one out |
+| In Play → Ground → 6 then 3 → Record Play | One AB, one out, bases empty |
+
+In all ten cases verify slot two is up, one plate appearance for Blake and none for Alex. Inspect Logs and Box separately, then Stats. Verify the stored batter ID, any movement from batter, the replayed bases and individual totals in the automated checks. The diamond alone does not establish identity.
+
+Confirm that choosing Blake immediately updates At the Plate with no follow-up tap. In the automated run verify zero extra database reads and network calls for batter selection after roster load. With fixed slots, substitutions and turn, changing pitch history must add zero resolver visits to pitches or events. Check that slot and substitution visits grow linearly as the lineup history grows.
+
+## Timing and recovery · FR-001a and SC-003
+
+1. Enter Ball, Ball, Looking. Open the pinch-hit picker without selecting a player. Tap In Play. Verify the replacement is blocked even in the open picker. Choose 1B and check again. Back once stays blocked. Back again returns to 2–1 with three pitches. Substitute Blake, re-enter the single and verify only Blake gets it.
+2. Repeat without backing out. Record Alex's single. Confirm Alex gets the hit and no substitution appears. Verify the next batter can be replaced. Also check automatic home-run completion and a pending SUB P change targeting a batting pitcher.
+3. In a fresh game substitute Blake at 2–1, then tap Ball. Choose top-bar Undo and confirm. Expect Alex at 3–1 with four pitches. Choose Undo Pitch and expect Alex at 2–1 with three. Repeat with a substitution in a different slot and verify the live count stays unchanged.
+4. In a fresh game substitute Blake before the first pitch. Once saved, reopen and verify Blake is due. Record a single, reopen and verify one hit for Blake. Undo the hit, then undo the substitution. Expect Blake at the plate first, then Alex, with no hit or runner remaining.
+5. Repeat step 4 on the production preview after the service worker controls the page. Go offline, reload the app and reopen via Games. Verify both saved states offline. Restore connectivity afterward. A test database remount alone cannot verify this.
+
+## Pending runners and Undo
+
+1. Have Alex single and bring Blake in as a pinch hitter for slot two. Leave Casey on the bench. Open Alex’s pinch-run picker, then tap In Play. Try selecting Casey. Repeat on the runner screen after selecting a double and marking Alex home. Both attempts must be blocked. Check that an unrelated position-only change is still available.
+2. Confirm game-level Undo is disabled on both screens and after Back from runners. Finish the double with Alex scoring. Check the log and Box for Alex’s run and verify that Casey never entered. Top-bar Undo is now available.
+3. Repeat from the starting state. Back twice to pitch entry. Verify the original count and runner, then pinch-run Casey for Alex. Repeat the Undo checks with prior events that changed bases, outs or inning, and with an unrelated substitution. A rejected attempt must leave the play and history intact. Verify a stale confirmation in the automated suite.
+
+## Rotation and history · SC-002
+
+Start with Alex's double. Choose Pinch Run for Blake at second. Play through the order and verify Blake bats next in that slot. Give Blake a hit. With the team fielding, replace Blake with Casey via Defensive Sub. Undo immediately to verify Blake returns. Reapply the substitution and play to Casey's turn. Verify Casey gets the new result and Alex and Blake keep their hits.
+
+Repeat key cases in softball and with the last batting slot due. Check a position swap, a pitching change outside the order and an opposing-team substitution. Confirm unchanged batting identities and correct wrap to slot one. Record the browser, results and any gaps in the review.
+
+## Two-way player totals
+
+Use a separate DH-enabled game with “Pitcher also bats (two-way)” selected. Give Alex a single as the designated hitter. On that slot’s next turn, substitute Blake into the batting slot and record a groundout. Compare the change from the two players in Box and Stats. Alex contributes one hit in one at-bat and Blake contributes no hits in one at-bat. Other appearances by teammates still count. Check the team filter and all-teams view. Give Alex one more single in a second game with the same roster. Stats must now show two plate appearances and two hits for Alex across the games. Verify both batting sides with automated fixtures.
