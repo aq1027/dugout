@@ -5,7 +5,8 @@ import type { Game, DerivedGameState } from '../../models/game';
 import type { Player } from '../../models/player';
 import { displayPlayerName } from '../../models/player';
 import type { LineupSlot, Substitution } from '../../models/lineup';
-import type { PlayEvent } from '../../models/play';
+import type { ActiveBatter } from '../../engine/lineup';
+import type { SubstitutionEvent } from '../../models/play';
 import { generateId } from '../../utils/id';
 
 interface LineupPanelProps {
@@ -14,22 +15,13 @@ interface LineupPanelProps {
   players: Map<Id, Player>;
   teamPlayers: Player[];
   isAway: boolean;
+  slots: LineupSlot[];
+  batter: ActiveBatter;
+  canReplace: (slot: number, type?: Substitution['type']) => boolean;
   /** Game-only mutation (position change / swap) — records no event */
   onGameUpdate: (updatedGame: Game) => void;
   /** Game mutation + its event, persisted as a single write */
-  onGameUpdateWithEvent: (updatedGame: Game, event: PlayEvent) => void;
-}
-
-/** Get current lineup accounting for all substitutions */
-function getCurrentSlots(game: Game, isAway: boolean): LineupSlot[] {
-  const lineup = isAway ? game.awayLineup : game.homeLineup;
-  const slots = lineup.startingOrder.map(s => ({ ...s }));
-  for (const sub of lineup.substitutions) {
-    if (sub.orderSlot < slots.length) {
-      slots[sub.orderSlot] = { playerId: sub.inPlayerId, position: sub.position };
-    }
-  }
-  return slots;
+  onGameUpdateWithEvent: (updatedGame: Game, event: SubstitutionEvent) => void;
 }
 
 /** Build substitution history per batting order slot */
@@ -55,36 +47,25 @@ function findRunnerBase(bases: DerivedGameState['bases'], playerId: Id): Occupia
   return undefined;
 }
 
-function getCurrentPitcher(game: Game, isAway: boolean): Id | null {
-  const lineup = isAway ? game.awayLineup : game.homeLineup;
-  const pitchingSub = [...lineup.substitutions]
-    .reverse()
-    .find(s => s.position === 1);
-  if (pitchingSub) return pitchingSub.inPlayerId;
-  return lineup.startingOrder.find(s => s.position === 1)?.playerId ?? null;
-}
-
 type SubAction = {
   slot: number; // -1 for pitcher
   step: 'pick-type' | 'pick-player' | 'swap-target';
   type?: Substitution['type'];
 };
 
-export function LineupPanel({ game, state, players, teamPlayers, isAway, onGameUpdate, onGameUpdateWithEvent }: LineupPanelProps) {
+export function LineupPanel({
+  game, state, players, teamPlayers, isAway, slots, batter, canReplace, onGameUpdate, onGameUpdateWithEvent,
+}: LineupPanelProps) {
   const [action, setAction] = useState<SubAction | null>(null);
 
   const teamName = isAway ? game.awayTeamName : game.homeTeamName;
-  const slots = getCurrentSlots(game, isAway);
   const startingOrder = (isAway ? game.awayLineup : game.homeLineup).startingOrder;
   const slotHistory = getSlotHistory(game, isAway);
-  const currentPitcherId = getCurrentPitcher(game, isAway);
-
-  const isBatting = (isAway && state.halfInning === 'top') || (!isAway && state.halfInning === 'bottom');
-  const batterIndex = isAway ? state.awayBatterIndex : state.homeBatterIndex;
-  const currentBatterSlotIdx = isBatting ? (batterIndex % slots.length) : -1;
+  const pitcherSlotIdx = slots.findIndex(slot => slot.position === 1);
+  const currentPitcherId = slots[pitcherSlotIdx]?.playerId;
+  const isBatting = isAway === batter.isAway;
 
   const lineupPlayerIds = new Set(slots.map(s => s.playerId));
-  if (currentPitcherId) lineupPlayerIds.add(currentPitcherId);
 
   // Players who have been subbed out cannot re-enter the game
   const lineup = isAway ? game.awayLineup : game.homeLineup;
@@ -120,43 +101,34 @@ export function LineupPanel({ game, state, players, teamPlayers, isAway, onGameU
   };
 
   // ─── Commit a substitution ──────────────────
-  const commitSub = (slotIndex: number, newPlayerId: Id, pos: PositionNumber, subType: Substitution['type']) => {
+  const commitSub = (orderSlot: number, inPlayerId: Id, subType: Substitution['type']) => {
     const lineupKey = isAway ? 'awayLineup' : 'homeLineup';
-    const lineup = { ...game[lineupKey] };
-    const slot = slots[slotIndex];
-    const sub: Substitution = {
-      inning: state.inning,
-      outs: state.outs,
-      outPlayerId: slot.playerId,
-      inPlayerId: newPlayerId,
-      orderSlot: slotIndex,
-      position: pos,
-      type: subType,
+    const { playerId: outPlayerId, position } = slots[orderSlot];
+    // The lineup and its event must describe the same change, even after a chain of subs.
+    const change = { inning: state.inning, orderSlot, outPlayerId, inPlayerId, position };
+    const sub: Substitution = { ...change, outs: state.outs, type: subType };
+    const timestamp = new Date().toISOString();
+    const updatedGame = {
+      ...game,
+      [lineupKey]: { ...lineup, substitutions: [...lineup.substitutions, sub] },
+      updatedAt: timestamp,
     };
-    lineup.substitutions = [...lineup.substitutions, sub];
-    const updatedGame = { ...game, [lineupKey]: lineup, updatedAt: new Date().toISOString() };
 
-    // A pinch runner takes over the base their predecessor occupied, so the
-    // event has to carry it — otherwise replay leaves the old runner on base.
+    // Replay transfers the outgoing player's base to the pinch runner.
     const replacedRunnerBase = subType === 'pinch_runner'
-      ? findRunnerBase(state.bases, slot.playerId)
+      ? findRunnerBase(state.bases, outPlayerId)
       : undefined;
-
-    const subEvent: PlayEvent = {
+    const subEvent: SubstitutionEvent = {
+      ...change,
       id: generateId(),
-      timestamp: new Date().toISOString(),
-      inning: state.inning,
+      timestamp,
       halfInning: state.halfInning,
       outsBefore: state.outs,
       batterId: null,
       pitchSequence: [],
       runnerMovements: [],
       type: 'substitution',
-      subType: subType,
-      outPlayerId: slot.playerId,
-      inPlayerId: newPlayerId,
-      position: pos,
-      orderSlot: slotIndex,
+      subType,
       ...(replacedRunnerBase ? { replacedRunnerBase } : {}),
     };
     // Single write — a separate event write would be built from the
@@ -205,41 +177,6 @@ export function LineupPanel({ game, state, players, teamPlayers, isAway, onGameU
     setAction(null);
   };
 
-  // ─── New pitcher from bench ─────────────────
-  const handleNewPitcher = (newPlayerId: Id) => {
-    const lineupKey = isAway ? 'awayLineup' : 'homeLineup';
-    const lineup = { ...game[lineupKey] };
-    const pitcherSlotIdx = slots.findIndex(s => s.position === 1);
-    if (pitcherSlotIdx < 0) return;
-    const oldSlot = slots[pitcherSlotIdx];
-    const sub: Substitution = {
-      inning: state.inning, outs: state.outs,
-      outPlayerId: oldSlot.playerId, inPlayerId: newPlayerId,
-      orderSlot: pitcherSlotIdx, position: 1, type: 'pitching_change',
-    };
-    lineup.substitutions = [...lineup.substitutions, sub];
-    const updatedGame = { ...game, [lineupKey]: lineup, updatedAt: new Date().toISOString() };
-    const subEvent: PlayEvent = {
-      id: generateId(),
-      timestamp: new Date().toISOString(),
-      inning: state.inning,
-      halfInning: state.halfInning,
-      outsBefore: state.outs,
-      batterId: null,
-      pitchSequence: [],
-      runnerMovements: [],
-      type: 'substitution',
-      subType: 'pitching_change',
-      outPlayerId: oldSlot.playerId,
-      inPlayerId: newPlayerId,
-      position: 1,
-      orderSlot: pitcherSlotIdx,
-    };
-    // Single write — see commitSub
-    onGameUpdateWithEvent(updatedGame, subEvent);
-    setAction(null);
-  };
-
   // Position duplicate check
   const posCounts = new Map<PositionNumber, number>();
   for (const s of slots) posCounts.set(s.position, (posCounts.get(s.position) ?? 0) + 1);
@@ -263,6 +200,7 @@ export function LineupPanel({ game, state, players, teamPlayers, isAway, onGameU
         </span>
         <button
           className={`lineup-sub-btn${isActive(-1) ? ' active' : ''}`}
+          disabled={!isActive(-1) && !canReplace(pitcherSlotIdx)}
           onClick={() => isActive(-1) ? closeAction() : setAction({ slot: -1, step: 'pick-player', type: 'pitching_change' })}
         >
           {isActive(-1) ? '✕' : 'SUB P'}
@@ -272,7 +210,12 @@ export function LineupPanel({ game, state, players, teamPlayers, isAway, onGameU
         <div className="lineup-sub-picker">
           <span className="lineup-sub-label">New pitcher:</span>
           {benchPlayers.length > 0 && benchPlayers.map(p => (
-            <button key={p.id} className="lineup-sub-option" onClick={() => handleNewPitcher(p.id)}>
+            <button
+              key={p.id}
+              className="lineup-sub-option"
+              disabled={!canReplace(pitcherSlotIdx)}
+              onClick={() => commitSub(pitcherSlotIdx, p.id, 'pitching_change')}
+            >
               {pShort(p)}
             </button>
           ))}
@@ -282,7 +225,6 @@ export function LineupPanel({ game, state, players, teamPlayers, isAway, onGameU
             return (
               <button key={s.playerId} className="lineup-sub-option" onClick={() => {
                 // Swap this player to P and current P to their position
-                const pitcherSlotIdx = slots.findIndex(sl => sl.position === 1);
                 if (pitcherSlotIdx >= 0) handleSwap(pitcherSlotIdx, idx);
               }}>
                 {pName(s.playerId)} ({POSITION_LABELS[s.position]})
@@ -295,7 +237,8 @@ export function LineupPanel({ game, state, players, teamPlayers, isAway, onGameU
       {/* Batting order rows */}
       <div className="lineup-panel-rows">
         {slots.map((slot, i) => {
-          const isCurrentBatter = i === currentBatterSlotIdx;
+          const isCurrentBatter = isBatting && i === batter.orderIndex;
+          const blocked = !canReplace(i);
           const hasDupePos = (posCounts.get(slot.position) ?? 0) > 1;
           const history = slotHistory.get(i) ?? [];
 
@@ -320,6 +263,7 @@ export function LineupPanel({ game, state, players, teamPlayers, isAway, onGameU
                 </select>
                 <button
                   className={`lineup-sub-btn${isActive(i) ? ' active' : ''}`}
+                  disabled={blocked && !isActive(i)}
                   onClick={() => isActive(i) ? closeAction() : setAction({ slot: i, step: 'pick-type' })}
                 >
                   {isActive(i) ? '✕' : 'SUB'}
@@ -346,13 +290,13 @@ export function LineupPanel({ game, state, players, teamPlayers, isAway, onGameU
               {isActive(i) && action!.step === 'pick-type' && (
                 <div className="lineup-sub-picker">
                   <span className="lineup-sub-label">Action:</span>
-                  <button className="lineup-sub-option" onClick={() => setAction({ slot: i, step: 'pick-player', type: 'pinch_hitter' })}>
+                  <button className="lineup-sub-option" disabled={!canReplace(i, 'pinch_hitter')} onClick={() => setAction({ slot: i, step: 'pick-player', type: 'pinch_hitter' })}>
                     Pinch Hit
                   </button>
-                  <button className="lineup-sub-option" onClick={() => setAction({ slot: i, step: 'pick-player', type: 'pinch_runner' })}>
+                  <button className="lineup-sub-option" disabled={!canReplace(i, 'pinch_runner')} onClick={() => setAction({ slot: i, step: 'pick-player', type: 'pinch_runner' })}>
                     Pinch Run
                   </button>
-                  <button className="lineup-sub-option" onClick={() => setAction({ slot: i, step: 'pick-player', type: 'defensive' })}>
+                  <button className="lineup-sub-option" disabled={blocked} onClick={() => setAction({ slot: i, step: 'pick-player', type: 'defensive' })}>
                     Defensive Sub
                   </button>
                   <button className="lineup-sub-option" onClick={() => setAction({ slot: i, step: 'swap-target' })}>
@@ -373,8 +317,8 @@ export function LineupPanel({ game, state, players, teamPlayers, isAway, onGameU
                     <span className="lineup-sub-label">No bench players available</span>
                   )}
                   {benchPlayers.map(p => (
-                    <button key={p.id} className="lineup-sub-option" onClick={() =>
-                      commitSub(i, p.id, slot.position, action!.type!)
+                    <button key={p.id} className="lineup-sub-option" disabled={!canReplace(i, action!.type)} onClick={() =>
+                      commitSub(i, p.id, action!.type!)
                     }>
                       {pShort(p)}
                     </button>

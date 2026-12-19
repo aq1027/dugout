@@ -2,7 +2,8 @@ import { useState, useCallback, useEffect } from 'react';
 import type { Id, Base, PositionNumber, PitchResult } from '../../models/common';
 import { POSITION_LABELS } from '../../models/common';
 import type { Pitch, RunnerMovement, PlayEvent } from '../../models/play';
-import type { DerivedGameState, Game } from '../../models/game';
+import type { ActiveBatter } from '../../engine/lineup';
+import type { DerivedGameState } from '../../models/game';
 import type { Player } from '../../models/player';
 import { displayPlayerName } from '../../models/player';
 import { generateId } from '../../utils/id';
@@ -13,19 +14,21 @@ import { analyzePlay, buildPlayEvent } from '../../engine/playBuilder';
 import type { PlayInput, PlayOutcome, ResolvedRunner } from '../../engine/playBuilder';
 
 // ─── Types ──────────────────────────────────────
-type ScoringPhase = 'pitch' | 'outcome' | 'runners';
+export type ScoringPhase = 'pitch' | 'outcome' | 'runners';
 type OutcomeType = PlayOutcome;
 type RunnerState = ResolvedRunner;
 
 // ─── Props ──────────────────────────────────────
 interface AtBatPanelProps {
-  game: Game;
+  batter: ActiveBatter;
+  phase: ScoringPhase;
+  setPhase: (phase: ScoringPhase) => void;
   state: DerivedGameState;
   players: Map<Id, Player>;
   onEvent: (event: PlayEvent) => void;
   /**
    * Pitches to resume with after an undo put this batter back at the plate.
-   * Read once on mount — GamePage remounts the panel whenever the batter changes.
+   * Read once on mount — GamePage remounts the panel when the batting turn changes.
    */
   restoredPitches?: Pitch[] | null;
   onCountChange?: (count: { balls: number; strikes: number }) => void;
@@ -33,14 +36,6 @@ interface AtBatPanelProps {
 }
 
 // ─── Helpers ────────────────────────────────────
-function getCurrentBatter(game: Game, state: DerivedGameState): { playerId: Id; orderIndex: number } {
-  const isAway = state.halfInning === 'top';
-  const lineup = isAway ? game.awayLineup : game.homeLineup;
-  const batterIndex = isAway ? state.awayBatterIndex : state.homeBatterIndex;
-  const slot = lineup.startingOrder[batterIndex % lineup.startingOrder.length];
-  return { playerId: slot.playerId, orderIndex: batterIndex };
-}
-
 function getPlayerDisplay(players: Map<Id, Player>, playerId: Id): string {
   const p = players.get(playerId);
   if (!p) return 'Unknown';
@@ -61,8 +56,9 @@ function baseLabel(b: Base | 'batter'): string {
   return b;
 }
 
-export function AtBatPanel({ game, state, players, onEvent, restoredPitches, onCountChange, onPitchCountChange }: AtBatPanelProps) {
-  const [phase, setPhase] = useState<ScoringPhase>('pitch');
+export function AtBatPanel({
+  batter, phase, setPhase, state, players, onEvent, restoredPitches, onCountChange, onPitchCountChange,
+}: AtBatPanelProps) {
   const [pitches, setPitches] = useState<Pitch[]>(() => restoredPitches ?? state.currentAtBatPitches ?? []);
   const [count, setCount] = useState(() => countFromPitches(restoredPitches ?? state.currentAtBatPitches ?? []));
   const [outcome, setOutcome] = useState<OutcomeType | null>(null);
@@ -72,8 +68,6 @@ export function AtBatPanel({ game, state, players, onEvent, restoredPitches, onC
   const [hitError, setHitError] = useState<{ fielderPosition: PositionNumber } | null>(null);
   // Scorer's RBI call on an error play; null = use the rule-based default
   const [rbiOverride, setRbiOverride] = useState<number | null>(null);
-
-  const batter = getCurrentBatter(game, state);
 
   // On mount (key change), sync parent with initial count (may be restored from undo)
   useEffect(() => {
@@ -93,7 +87,7 @@ export function AtBatPanel({ game, state, players, onEvent, restoredPitches, onC
     setRbiOverride(null);
     onCountChange?.({ balls: 0, strikes: 0 });
     onPitchCountChange?.(0);
-  }, [onCountChange, onPitchCountChange]);
+  }, [setPhase, onCountChange, onPitchCountChange]);
 
   // ─── Pitch undo handler ────────────────────
   const handleUndoPitch = useCallback(() => {
@@ -196,7 +190,7 @@ export function AtBatPanel({ game, state, players, onEvent, restoredPitches, onC
     } else if (result === 'in_play') {
       setPhase('outcome');
     }
-  }, [pitches, count, state, batter, onEvent, resetAtBat, onCountChange, onPitchCountChange]);
+  }, [pitches, count, state, setPhase, batter, onEvent, resetAtBat, onCountChange, onPitchCountChange]);
 
   // ─── HBP handler ────────────────────────────
   const handleHBP = useCallback(() => {
@@ -265,7 +259,7 @@ export function AtBatPanel({ game, state, players, onEvent, restoredPitches, onC
     const rs = buildRunnerStates(o);
     setRunners(rs);
     setPhase('runners');
-  }, [buildRunnerStates, state, batter.playerId, pitches, onEvent, resetAtBat]);
+  }, [buildRunnerStates, setPhase, state, batter.playerId, pitches, onEvent, resetAtBat]);
 
   // ─── Notation builder for outs ──────────────
   const notation = notationPositions.join('-');
@@ -391,13 +385,7 @@ export function AtBatPanel({ game, state, players, onEvent, restoredPitches, onC
           <button className="outcome-btn" onClick={() => handleOutcome({ kind: 'error', position: 1 })}>Error</button>
           <button className="outcome-btn" onClick={() => handleOutcome({ kind: 'dropped_third_strike' })}>Drop K</button>
           <button className="outcome-btn" onClick={() => {
-            // Remove the in_play pitch that was added when entering outcome phase
-            setPitches(prev => {
-              const updated = prev.filter((_, i) => i !== prev.length - 1 || prev[prev.length - 1].result !== 'in_play'
-                ? true : false);
-              onPitchCountChange?.(updated.length);
-              return updated;
-            });
+            handleUndoPitch();
             setPhase('pitch');
           }}>← Back</button>
         </div>
