@@ -11,7 +11,7 @@ import type { Substitution } from '../../models/lineup';
 import type { Id, PositionNumber } from '../../models/common';
 import { deriveGameState, undoLastEventWithLineup } from '../gameEngine';
 import { resolveLineupSlots, selectActiveBatter } from '../lineup';
-import { makeGame, makeLineup, single, A, H, tid } from './scenario-helpers';
+import { makeGame, makeLineup, homeRun, single, A, H, tid } from './scenario-helpers';
 
 // ─── Helpers ────────────────────────────────────
 
@@ -346,4 +346,66 @@ it('visits each slot and change once, independent of event and pitch history', (
   expect(measure(9, 1)).toBe(18);
   expect(measure(9, 10000)).toBe(18);
   expect(measure(90, 10000)).toBe(180);
+});
+
+describe('Batting rotation after substitutions', () => {
+  function expectTurns(game: Game, ids: string[]) {
+    const slots = {
+      away: resolveLineupSlots(game.awayLineup),
+      home: resolveLineupSlots(game.homeLineup),
+    };
+    const events = [...game.events];
+    for (const playerId of ids) {
+      const turn = deriveGameState({ ...game, events });
+      expect(selectActiveBatter(slots, turn).playerId).toBe(playerId);
+      events.push(homeRun(playerId));
+    }
+  }
+
+  it('wraps from a replacement in the final slot to a replaced leadoff hitter', () => {
+    const game = makeGame({ events: [homeRun('a1')] });
+    const first = makeSub(game, true, { orderSlot: 0, inPlayerId: 'Blake', subType: 'pitching_change' });
+    const ninth = makeSub(commitWithEvent(first.updatedGame, first.event), true, {
+      orderSlot: 8, inPlayerId: 'Casey',
+    });
+    const changed = commitWithEvent(ninth.updatedGame, ninth.event);
+    expectTurns(changed, ['a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'Casey', 'Blake', 'a2']);
+    expect(changed.events[0]).toMatchObject({ type: 'hit', batterId: 'a1' });
+  });
+
+  it.each([false, true])('respects the rotation boundary for an appended pitcher (everyone bats: %s)', everyoneBats => {
+    const game = makeGame();
+    game.rules.everyoneBats = everyoneBats;
+    game.rules.useDH = !everyoneBats;
+    game.awayLineup.useDH = !everyoneBats;
+    game.awayLineup.startingOrder[0].position = 10;
+    game.awayLineup.startingOrder.push({ playerId: 'original-p', position: 1 });
+    const { updatedGame, event } = makeSub(game, true, {
+      orderSlot: 9, inPlayerId: 'new-p', subType: 'pitching_change',
+    });
+    expectTurns(commitWithEvent(updatedGame, event), everyoneBats ? [...A, 'new-p', 'a1'] : [...A, 'a1']);
+  });
+
+  it('matches the displayed slot to the selected player in a short nonempty order', () => {
+    const game = makeGame({ awayLineup: makeLineup(['a1', 'a2', 'a3']) });
+    const { updatedGame } = makeSub(game, true, { orderSlot: 0, inPlayerId: 'Blake' });
+    expectTurns(updatedGame, ['Blake', 'a2', 'a3', 'Blake', 'a2', 'a3', 'Blake', 'a2', 'a3', 'Blake']);
+    const slots = { away: resolveLineupSlots(updatedGame.awayLineup), home: game.homeLineup.startingOrder };
+    const turn = deriveGameState({ ...updatedGame, events: ['Blake', 'a2', 'a3'].map(id => homeRun(id)) });
+    expect(selectActiveBatter(slots, turn)).toEqual({ isAway: true, orderIndex: 0, playerId: 'Blake' });
+  });
+
+  it('preserves the full batting order across a position swap and an opposing substitution', () => {
+    const game = makeGame();
+    game.awayLineup.substitutions = [
+      { type: 'defensive', inning: 1, outs: 0, orderSlot: 1, position: 3, outPlayerId: 'a2', inPlayerId: 'a2' },
+      { type: 'defensive', inning: 1, outs: 0, orderSlot: 2, position: 2, outPlayerId: 'a3', inPlayerId: 'a3' },
+    ];
+    const { updatedGame, event } = makeSub(game, false, { orderSlot: 1, inPlayerId: 'h11', subType: 'defensive' });
+    expect(resolveLineupSlots(updatedGame.awayLineup).slice(1, 3)).toEqual([
+      { playerId: 'a2', position: 3 }, { playerId: 'a3', position: 2 },
+    ]);
+    expect(resolveLineupSlots(updatedGame.homeLineup)[1].playerId).toBe('h11');
+    expectTurns(commitWithEvent(updatedGame, event), [...A, 'a1']);
+  });
 });

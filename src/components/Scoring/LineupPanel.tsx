@@ -101,43 +101,34 @@ export function LineupPanel({
   };
 
   // ─── Commit a substitution ──────────────────
-  const commitSub = (slotIndex: number, newPlayerId: Id, pos: PositionNumber, subType: Substitution['type']) => {
+  const commitSub = (orderSlot: number, inPlayerId: Id, subType: Substitution['type']) => {
     const lineupKey = isAway ? 'awayLineup' : 'homeLineup';
-    const lineup = { ...game[lineupKey] };
-    const slot = slots[slotIndex];
-    const sub: Substitution = {
-      inning: state.inning,
-      outs: state.outs,
-      outPlayerId: slot.playerId,
-      inPlayerId: newPlayerId,
-      orderSlot: slotIndex,
-      position: pos,
-      type: subType,
+    const { playerId: outPlayerId, position } = slots[orderSlot];
+    // The lineup and its event must describe the same change, even after a chain of subs.
+    const change = { inning: state.inning, orderSlot, outPlayerId, inPlayerId, position };
+    const sub: Substitution = { ...change, outs: state.outs, type: subType };
+    const timestamp = new Date().toISOString();
+    const updatedGame = {
+      ...game,
+      [lineupKey]: { ...lineup, substitutions: [...lineup.substitutions, sub] },
+      updatedAt: timestamp,
     };
-    lineup.substitutions = [...lineup.substitutions, sub];
-    const updatedGame = { ...game, [lineupKey]: lineup, updatedAt: new Date().toISOString() };
 
-    // A pinch runner takes over the base their predecessor occupied, so the
-    // event has to carry it — otherwise replay leaves the old runner on base.
+    // Replay transfers the outgoing player's base to the pinch runner.
     const replacedRunnerBase = subType === 'pinch_runner'
-      ? findRunnerBase(state.bases, slot.playerId)
+      ? findRunnerBase(state.bases, outPlayerId)
       : undefined;
-
     const subEvent: SubstitutionEvent = {
+      ...change,
       id: generateId(),
-      timestamp: new Date().toISOString(),
-      inning: state.inning,
+      timestamp,
       halfInning: state.halfInning,
       outsBefore: state.outs,
       batterId: null,
       pitchSequence: [],
       runnerMovements: [],
       type: 'substitution',
-      subType: subType,
-      outPlayerId: slot.playerId,
-      inPlayerId: newPlayerId,
-      position: pos,
-      orderSlot: slotIndex,
+      subType,
       ...(replacedRunnerBase ? { replacedRunnerBase } : {}),
     };
     // Single write — a separate event write would be built from the
@@ -223,7 +214,7 @@ export function LineupPanel({
               key={p.id}
               className="lineup-sub-option"
               disabled={!canReplace(pitcherSlotIdx)}
-              onClick={() => commitSub(pitcherSlotIdx, p.id, 1, 'pitching_change')}
+              onClick={() => commitSub(pitcherSlotIdx, p.id, 'pitching_change')}
             >
               {pShort(p)}
             </button>
@@ -327,7 +318,7 @@ export function LineupPanel({
                   )}
                   {benchPlayers.map(p => (
                     <button key={p.id} className="lineup-sub-option" disabled={blocked} onClick={() =>
-                      commitSub(i, p.id, slot.position, action!.type!)
+                      commitSub(i, p.id, action!.type!)
                     }>
                       {pShort(p)}
                     </button>

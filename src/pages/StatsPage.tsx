@@ -65,31 +65,19 @@ export function StatsPage() {
       teamRuns.set(game.homeTeamId, (teamRuns.get(game.homeTeamId) || 0) + state.homeScore)
       teamLOB.set(game.homeTeamId, (teamLOB.get(game.homeTeamId) || 0) + state.homeLOB)
 
-      // Collect events for away lineup players
-      for (const slot of game.awayLineup.startingOrder) {
-        const entry = playerEvents.get(slot.playerId) || []
-        entry.push({ teamId: game.awayTeamId, events: game.events })
-        playerEvents.set(slot.playerId, entry)
-      }
-      for (const sub of game.awayLineup.substitutions) {
-        if (sub.inPlayerId !== sub.outPlayerId) {
-          const entry = playerEvents.get(sub.inPlayerId) || []
-          entry.push({ teamId: game.awayTeamId, events: game.events })
-          playerEvents.set(sub.inPlayerId, entry)
+      // A two-way player can occupy both the DH and pitcher slots. Include
+      // the game's entire event history once per participant on each side.
+      for (const side of ['away', 'home'] as const) {
+        const lineup = game[`${side}Lineup`]
+        const teamId = game[`${side}TeamId`]
+        const participants = new Set(lineup.startingOrder.map(slot => slot.playerId))
+        for (const sub of lineup.substitutions) {
+          if (sub.inPlayerId !== sub.outPlayerId) participants.add(sub.inPlayerId)
         }
-      }
-
-      // Collect events for home lineup players
-      for (const slot of game.homeLineup.startingOrder) {
-        const entry = playerEvents.get(slot.playerId) || []
-        entry.push({ teamId: game.homeTeamId, events: game.events })
-        playerEvents.set(slot.playerId, entry)
-      }
-      for (const sub of game.homeLineup.substitutions) {
-        if (sub.inPlayerId !== sub.outPlayerId) {
-          const entry = playerEvents.get(sub.inPlayerId) || []
-          entry.push({ teamId: game.homeTeamId, events: game.events })
-          playerEvents.set(sub.inPlayerId, entry)
+        for (const playerId of participants) {
+          const entries = playerEvents.get(playerId) ?? []
+          entries.push({ teamId, events: game.events })
+          playerEvents.set(playerId, entries)
         }
       }
     }

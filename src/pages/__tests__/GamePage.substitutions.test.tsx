@@ -5,7 +5,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { db } from '../../db'
 import { deriveGameState } from '../../engine/gameEngine'
 import { computeBattingStats } from '../../engine/statsEngine'
-import { threeOuts, A } from '../../engine/__tests__/scenario-helpers'
+import { homeRun, threeOuts, A } from '../../engine/__tests__/scenario-helpers'
 import { StatsPage } from '../StatsPage'
 
 it('shows the loaded leadoff batter before a change', async () => {
@@ -135,4 +135,198 @@ it.each([
   cleanup()
   render(<StatsPage />)
   expect(rowNumbers(await screen.findByText('#11 Blake Lee'), 2)).toEqual([1, h])
+})
+
+describe.each(['baseball', 'softball'] as const)('%s batting order', sport => {
+  function rotationGame() {
+    const game = standardGame()
+    game.sport = sport
+    game.innings = game.rules.innings = sport === 'softball' ? 7 : 9
+    return game
+  }
+
+  it('keeps Alex’s double and Blake’s single when Casey takes the next turn', async () => {
+    const { tap, sub, saved, user } = await startGame(rotationGame())
+    await tap('In Play →', '2B', 'Record Play ✓', 'Away')
+    const original = (await saved(1)).events[0]
+    expect(original).toMatchObject({ batterId: 'a1', hitType: 'double' })
+    await sub(0, 'Pinch Run')
+    await tap('#11 Blake Lee')
+    const pinchRun = await saved(2)
+    const runner = { orderSlot: 0, outPlayerId: 'a1', inPlayerId: 'a11', position: 9, inning: 1 }
+    expect(pinchRun.awayLineup.substitutions).toEqual([{ ...runner, type: 'pinch_runner', outs: 0 }])
+    expect(pinchRun.events[1]).toMatchObject({
+      ...runner, type: 'substitution', subType: 'pinch_runner', outsBefore: 0, replacedRunnerBase: 'second',
+    })
+    expect(deriveGameState(pinchRun).bases.second).toBe('a11')
+
+    // Automatic home runs cycle the order without changing halves.
+    await tap('Away')
+    for (let i = 2; i <= 9; i++) await tap('In Play →', 'HR')
+    expect(document.querySelector('.batter-name')?.textContent).toBe('#11 Blake Lee')
+    await tap('In Play →', '1B', 'Record Play ✓')
+    const hit = (await saved(11)).events.at(-1)
+    expect(hit).toMatchObject({ batterId: 'a11', hitType: 'single' })
+    const retireSide = async () => {
+      for (let i = 0; i < 3; i++) await tap('Looking', 'Looking', 'Looking')
+    }
+    await retireSide()
+    await tap('Away')
+    screen.getByText('FLD')
+    await sub(0, 'Defensive Sub')
+    await tap('#12 Casey 12')
+    const defense = await saved(15)
+    const replacement = { orderSlot: 0, outPlayerId: 'a11', inPlayerId: 'a12', position: 9, inning: 1 }
+    expect(defense.awayLineup.substitutions[1]).toEqual({ ...replacement, type: 'defensive', outs: 0 })
+    expect(defense.events.at(-1)).toMatchObject({
+      ...replacement, type: 'substitution', subType: 'defensive', halfInning: 'bottom', outsBefore: 0,
+    })
+    await tap('↩ Undo', 'Undo')
+    expect((await saved(14)).awayLineup).toEqual(pinchRun.awayLineup)
+    expect(document.querySelector('.active-sub .sub-player')?.textContent).toBe('#11 Blake Lee')
+    await sub(0, 'Defensive Sub')
+    await tap('#12 Casey 12', 'Away')
+    await retireSide()
+    for (let i = 5; i <= 9; i++) await tap('In Play →', 'HR')
+    expect(document.querySelector('.batter-name')?.textContent).toBe('#12 Casey 12')
+    await tap('In Play →', 'Ground', 'SS (6)', '1B (3)', 'Record Play ✓')
+    const { events } = await saved(24)
+    expect(events[0]).toEqual(original)
+    expect(events[10]).toEqual(hit)
+    expect(events.at(-1)).toMatchObject({ type: 'out', batterId: 'a12', inning: 2 })
+    await tap('Logs')
+    const log = document.querySelector('.game-log')?.textContent
+    expect(log).toContain('#1 Alex Lee — double')
+    expect(log).toContain('#11 Blake Lee — single')
+    expect(log).toContain('#12 Casey 12 — ground out')
+    await tap('Box')
+    const box = within(screen.getByText('Batters - Away').closest('table')!)
+    expect(rowNumbers(box.getByText('Lee, A'), 3)).toEqual([1, 0, 1])
+    expect(rowNumbers(box.getByText('Lee, B'), 3)).toEqual([1, 1, 1])
+    expect(rowNumbers(box.getByText('12, C'), 3)).toEqual([1, 0, 0])
+    cleanup()
+    render(<StatsPage />)
+    await user.selectOptions(screen.getByRole('combobox'), await screen.findByRole('option', { name: 'Away' }))
+    expect(rowNumbers(screen.getByText('#1 Alex Lee'), 2)).toEqual([1, 1])
+    expect(rowNumbers(screen.getByText('#11 Blake Lee'), 2)).toEqual([1, 1])
+    expect(rowNumbers(screen.getByText('#12 Casey 12'), 2)).toEqual([1, 0])
+  })
+
+  it('preserves the final batter and count through unrelated changes, then wraps to slot one', async () => {
+    const game = rotationGame()
+    game.rules.useDH = game.awayLineup.useDH = true
+    game.awayLineup.startingOrder[8].position = 10
+    game.awayLineup.startingOrder.push({ position: 1, playerId: 'a12' })
+    game.events = A.slice(0, 8).map(id => homeRun(id))
+    const { tap, sub, saved } = await startGame(game)
+    const checkTurn = () => {
+      expect(document.querySelector('.batter-name')?.textContent).toBe('#9 Player 9')
+      screen.getByText('2-1')
+      screen.getByText('11 pitches')
+    }
+    await tap('Ball', 'Ball', 'Looking', 'Home')
+    await sub(7, 'Defensive Sub')
+    await tap('#11 Blake Lee', 'Away')
+    checkTurn()
+    await sub(1, 'Swap Position')
+    await tap('#3 Player 3 (1B)')
+    checkTurn()
+    await tap('SUB P', '#11 Blake Lee')
+    checkTurn()
+    const record = await saved(10)
+    expect(record.awayLineup.substitutions).toMatchObject([
+      { orderSlot: 1, outPlayerId: 'a2', inPlayerId: 'a2', position: 3 },
+      { orderSlot: 2, outPlayerId: 'a3', inPlayerId: 'a3', position: 2 },
+      { orderSlot: 9, outPlayerId: 'a12', inPlayerId: 'a11', position: 1 },
+    ])
+    expect(record.events.slice(0, 8)).toEqual(game.events)
+    await tap('In Play →', 'HR')
+    expect((await saved(11)).events.at(-1)?.batterId).toBe('a9')
+    expect(document.querySelector('.batter-name')?.textContent).toBe('#1 Alex Lee')
+    expect(document.querySelector('.current-batter .lineup-order')?.textContent).toBe('1')
+  })
+})
+
+describe.each([
+  { team: 'Away', lineup: 'awayLineup', alex: 'a1', blake: 'a11', opponents: 0 },
+  { team: 'Home', lineup: 'homeLineup', alex: 'h1', blake: 'h11', opponents: 3 },
+] as const)('$team two-way player', ({ team, lineup, alex, blake, opponents }) => {
+  function twoWayGame() {
+    const game = standardGame()
+    game.rules.useDH = game[lineup].useDH = true
+    const order = game[lineup].startingOrder
+    order[0].position = 10
+    order[8].position = 9
+    order.push({ playerId: alex, position: 1 })
+    if (team === 'Home') {
+      // Keep the other Alex out of the combined Stats view.
+      const away = game.awayLineup.startingOrder
+      away.push(away.shift()!)
+      game.events = threeOuts(1, 'top', ['a2', 'a3', 'a4'])
+    }
+    return game
+  }
+
+  function checkBox(ab: number, hits: number) {
+    const box = within(screen.getByText(`Batters - ${team}`).closest('table')!)
+    expect(box.getAllByText('Lee, A')).toHaveLength(2)
+    const [atBats, , totalHits] = rowNumbers(box.getByText('Totals'), 3)
+    expect([atBats, totalHits]).toEqual([ab, hits])
+  }
+
+  it('counts each game once before and after a replacement and across two games', async () => {
+    const { tap, sub, saved, remount, user } = await startGame(twoWayGame())
+    async function checkStats(games: number, ab: number, hits: number, replaced: boolean) {
+      cleanup()
+      render(<StatsPage />)
+      const option = await screen.findByRole('option', { name: team })
+      for (const filter of ['all', team]) {
+        if (filter === team) await user.selectOptions(screen.getByRole('combobox'), option)
+        expect.soft(rowNumbers(screen.getByText('#1 Alex Lee'), 2)).toEqual([games, games])
+        if (replaced) {
+          expect.soft(rowNumbers(screen.getByText('#11 Blake Lee'), 2)).toEqual([1, 0])
+        } else {
+          expect(screen.queryByText('#11 Blake Lee')).toBeNull()
+        }
+        const totalAB = ab + (filter === 'all' ? games * opponents : 0)
+        const avg = screen.getByText('Team AVG').previousElementSibling!.textContent
+        expect.soft(Number(avg)).toBeCloseTo(hits / totalAB, 3)
+      }
+    }
+
+    await tap('In Play →', '1B', 'Record Play ✓', 'Box')
+    expect((await saved(opponents + 1)).events.at(-1)).toMatchObject({ batterId: alex, hitType: 'single' })
+    checkBox(1, 1)
+    await checkStats(1, 1, 1, false)
+
+    await remount()
+    for (let i = 2; i <= 9; i++) await tap('In Play →', 'HR')
+    await tap(team)
+    await sub(0, 'Pinch Hit')
+    await tap('#11 Blake Lee', 'In Play →', 'Ground', 'SS (6)', '1B (3)', 'Record Play ✓', 'Box')
+    const first = await saved(opponents + 11)
+    expect(first.events.at(-1)).toMatchObject({ batterId: blake, type: 'out' })
+    expect(first[lineup].substitutions).toMatchObject([{ orderSlot: 0, outPlayerId: alex, inPlayerId: blake }])
+    expect(first[lineup].startingOrder[9]).toEqual({ position: 1, playerId: alex })
+    checkBox(10, 9)
+    await checkStats(1, 10, 9, true)
+
+    const second = await startGame(twoWayGame())
+    await second.tap('In Play →', '1B', 'Record Play ✓', 'Box')
+    expect((await second.saved(opponents + 1)).events.at(-1)?.batterId).toBe(alex)
+    checkBox(1, 1)
+    await checkStats(2, 11, 10, true)
+  })
+
+  it('retains two distinct appearances for the same player in one game', async () => {
+    const { tap, saved } = await startGame(twoWayGame())
+    for (let i = 1; i <= 9; i++) await tap('In Play →', 'HR')
+    await tap('Looking', 'Looking', 'Looking', 'Box')
+    const record = await saved(opponents + 10)
+    expect(record.events.filter(e => e.batterId === alex).map(e => e.type)).toEqual(['hit', 'strikeout'])
+    checkBox(10, 9)
+    cleanup()
+    render(<StatsPage />)
+    expect(rowNumbers(await screen.findByText('#1 Alex Lee'), 2)).toEqual([2, 1])
+  })
 })

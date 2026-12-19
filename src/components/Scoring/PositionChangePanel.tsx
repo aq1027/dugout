@@ -5,7 +5,7 @@ import type { Game } from '../../models/game';
 import type { DerivedGameState } from '../../models/game';
 import type { Player } from '../../models/player';
 import { displayPlayerName } from '../../models/player';
-import type { LineupSlot } from '../../models/lineup';
+import { resolveLineupSlots } from '../../engine/lineup';
 
 interface PositionChangePanelProps {
   game: Game;
@@ -14,26 +14,13 @@ interface PositionChangePanelProps {
   onPositionChange: (updatedGame: Game) => void;
 }
 
-/** Get the current lineup slots accounting for substitutions */
-function getCurrentSlots(game: Game, isAway: boolean): LineupSlot[] {
-  const lineup = isAway ? game.awayLineup : game.homeLineup;
-  // Start with starting order, then apply substitutions
-  const slots = lineup.startingOrder.map(s => ({ ...s }));
-  for (const sub of lineup.substitutions) {
-    if (sub.orderSlot < slots.length) {
-      slots[sub.orderSlot] = { playerId: sub.inPlayerId, position: sub.position };
-    }
-  }
-  return slots;
-}
-
 export function PositionChangePanel({ game, state, players, onPositionChange }: PositionChangePanelProps) {
   const [open, setOpen] = useState(false);
 
   // Fielding team is the team NOT batting
   const isAwayFielding = state.halfInning === 'bottom';
   const fieldingLabel = isAwayFielding ? game.awayTeamName : game.homeTeamName;
-  const slots = getCurrentSlots(game, isAwayFielding);
+  const slots = resolveLineupSlots(isAwayFielding ? game.awayLineup : game.homeLineup);
 
   const availablePositions: PositionNumber[] = game.rules.useDH
     ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
