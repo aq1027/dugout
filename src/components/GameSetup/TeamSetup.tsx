@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { db } from '../../db';
 import { importTeamFile } from '../../db/exportImport';
 import type { Team } from '../../models/team';
@@ -42,18 +42,20 @@ export function TeamSetup({ label, teamId, onTeamReady }: TeamSetupProps) {
     db.teams.orderBy('name').toArray().then(setExistingTeams);
   }, []);
 
-  // Load existing team's players
+  const reportLoadedTeam = useEffectEvent(onTeamReady);
   useEffect(() => {
-    if (mode === 'pick' && selectedTeamId) {
-      const team = existingTeams.find(t => t.id === selectedTeamId);
-      if (team) {
-        setTeamName(team.name);
-        db.players.where('teamId').equals(team.id).toArray().then(p => {
-          setPlayers(p);
-          onTeamReady(team.id, team.name, p);
-        });
-      }
-    }
+    if (mode !== 'pick' || !selectedTeamId) return;
+    const team = existingTeams.find(t => t.id === selectedTeamId);
+    if (!team) return;
+
+    let active = true;
+    db.players.where('teamId').equals(team.id).toArray().then(roster => {
+      if (!active) return;
+      setTeamName(team.name);
+      setPlayers(roster);
+      reportLoadedTeam(team.id, team.name, roster);
+    });
+    return () => { active = false; };
   }, [selectedTeamId, mode, existingTeams]);
 
   const addPlayer = () => {

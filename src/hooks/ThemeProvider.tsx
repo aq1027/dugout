@@ -1,19 +1,5 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-
-type ThemeMode = 'light' | 'dark' | 'system';
-type ResolvedTheme = 'light' | 'dark';
-
-interface ThemeContextValue {
-  mode: ThemeMode;
-  resolved: ResolvedTheme;
-  setMode: (mode: ThemeMode) => void;
-}
-
-const ThemeContext = createContext<ThemeContextValue>({
-  mode: 'system',
-  resolved: 'dark',
-  setMode: () => {},
-});
+import { useEffect, useState, type ReactNode } from 'react';
+import { ThemeContext, type ThemeMode, type ResolvedTheme } from './useTheme';
 
 const STORAGE_KEY = 'dugout-theme';
 
@@ -52,8 +38,4 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       {children}
     </ThemeContext.Provider>
   );
-}
-
-export function useTheme() {
-  return useContext(ThemeContext);
 }

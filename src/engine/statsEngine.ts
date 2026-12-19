@@ -159,7 +159,6 @@ export function computeSituationalBattingStats(
 
   // Replay events to track base state at each PA
   let bases: BaseState = { ...EMPTY_BASES };
-  let outs = 0;
   let currentInning = 1;
   let currentHalf: 'top' | 'bottom' = 'top';
 
@@ -169,11 +168,7 @@ export function computeSituationalBattingStats(
       currentInning = event.inning;
       currentHalf = event.halfInning;
       bases = { ...EMPTY_BASES };
-      outs = 0;
     }
-
-    // Sync outs from event
-    outs = event.outsBefore;
 
     const risp = bases.second !== null || bases.third !== null;
 
@@ -190,7 +185,7 @@ export function computeSituationalBattingStats(
       }
 
       // 2-out RBI
-      if (outs === 2 && 'rbi' in event) {
+      if (event.outsBefore === 2 && 'rbi' in event) {
         twoOutRbi += (event as { rbi: number }).rbi;
       }
 
@@ -209,11 +204,8 @@ export function computeSituationalBattingStats(
     // Apply runner movements to keep base state current
     applyMovements(bases, event);
 
-    // Update outs after event
-    outs = event.outsBefore + getOutsFromEvent(event);
-    if (outs >= 3) {
+    if (event.outsBefore + getOutsFromEvent(event) >= 3) {
       bases = { ...EMPTY_BASES };
-      outs = 0;
     }
   }
 

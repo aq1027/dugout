@@ -119,7 +119,7 @@ export function AtBatPanel({ game, state, players, onEvent, restoredPitches, onC
 
     const defaults = getDefaultRunnerStates(aaOutcome, state.bases, state.outs, batter.playerId);
     return defaults.map(d => ({ runnerId: d.runnerId, from: d.from, to: d.to }));
-  }, [state.bases, batter.playerId]);
+  }, [state.bases, state.outs, batter.playerId]);
 
   // ─── Pitch handler ──────────────────────────
   const handlePitch = useCallback((result: PitchResult) => {
