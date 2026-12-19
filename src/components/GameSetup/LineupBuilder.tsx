@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import type { Player } from '../../models/player';
 import { displayPlayerName } from '../../models/player';
 import type { LineupSlot } from '../../models/lineup';
@@ -47,15 +47,6 @@ export function LineupBuilder({
   const listRef = useRef<HTMLDivElement>(null);
   const touchSrc = useRef<number | null>(null);
 
-  // Re-sync on team / rule changes
-  useEffect(() => {
-    const pSlot = lineup.find(s => s.position === 1);
-    const newPid = pSlot?.playerId ?? null;
-    setPitcherId(newPid);
-    setSlots(buildSlots(lineup, everyoneBats ? players.length : playersPerSide, newPid));
-    if (!useDH) setTwoWay(false);
-  }, [players, playersPerSide, useDH, everyoneBats]);
-
   // ─── Derived data ───────────────────────────────────────
   const assignedBattingIds = new Set(slots.filter(s => s.playerId).map(s => s.playerId!));
   const allAssignedIds = new Set(assignedBattingIds);
@@ -77,13 +68,13 @@ export function LineupBuilder({
   });
 
   // Position options for a slot — only positions not yet taken (except own)
-  const posOptions = useCallback((currentPos: PositionNumber | null): PositionNumber[] => {
+  const posOptions = (currentPos: PositionNumber | null): PositionNumber[] => {
     const base: PositionNumber[] = useDH ? [...FIELD_POSITIONS, 10] : [...FIELD_POSITIONS];
     return base.filter(pos => pos === currentPos || !posCounts.has(pos) || posCounts.get(pos) === 0);
-  }, [useDH, posCounts]);
+  };
 
   // ─── Emit ───────────────────────────────────────────────
-  const emit = useCallback((newSlots: SlotState[], pid: string | null, _tw: boolean) => {
+  const emit = useCallback((newSlots: SlotState[], pid: string | null) => {
     setSlots(newSlots);
     const filled: LineupSlot[] = [];
     for (const s of newSlots) {
@@ -101,7 +92,7 @@ export function LineupBuilder({
       const next = [...slots];
       const [moved] = next.splice(dragIdx, 1);
       next.splice(target, 0, moved);
-      emit(next, pitcherId, twoWay);
+      emit(next, pitcherId);
     }
     setDragIdx(null);
     setOverIdx(null);
@@ -129,7 +120,7 @@ export function LineupBuilder({
       const next = [...slots];
       const [moved] = next.splice(touchSrc.current, 1);
       next.splice(overIdx, 0, moved);
-      emit(next, pitcherId, twoWay);
+      emit(next, pitcherId);
     }
     touchSrc.current = null;
     setDragIdx(null);
@@ -148,7 +139,7 @@ export function LineupBuilder({
       const ei = next.findIndex(s => !s.playerId);
       if (ei >= 0) next[ei] = { playerId: id, position: 10 };
     }
-    emit(next, id, twoWay);
+    emit(next, id);
   };
 
   const handleTwoWayToggle = (checked: boolean) => {
@@ -160,7 +151,7 @@ export function LineupBuilder({
     } else if (!checked && pitcherId) {
       next = next.map(s => s.playerId === pitcherId ? { playerId: null, position: null } : s);
     }
-    emit(next, pitcherId, checked);
+    emit(next, pitcherId);
   };
 
   // ─── Slot handlers ─────────────────────────────────────
@@ -179,19 +170,19 @@ export function LineupBuilder({
     } else {
       next[index] = { playerId: null, position: null };
     }
-    emit(next, pitcherId, twoWay);
+    emit(next, pitcherId);
   };
 
   const setPosition = (index: number, pos: PositionNumber) => {
     const next = [...slots];
     next[index] = { ...next[index], position: pos };
-    emit(next, pitcherId, twoWay);
+    emit(next, pitcherId);
   };
 
   const clearSlot = (index: number) => {
     const next = [...slots];
     next[index] = { playerId: null, position: null };
-    emit(next, pitcherId, twoWay);
+    emit(next, pitcherId);
   };
 
   const playerLabel = (id: string) => {
@@ -278,7 +269,7 @@ export function LineupBuilder({
                       if (val === '') {
                         const next = [...slots];
                         next[i] = { ...next[i], position: null };
-                        emit(next, pitcherId, twoWay);
+                        emit(next, pitcherId);
                       } else {
                         setPosition(i, parseInt(val) as PositionNumber);
                       }

@@ -29,7 +29,7 @@ An offline-first baseball and softball scorekeeper PWA. Score games pitch-by-pit
 
 ### Prerequisites
 
-- Node.js 20+
+- Node.js 24 (matches CI)
 - npm
 
 ### Development
@@ -37,7 +37,7 @@ An offline-first baseball and softball scorekeeper PWA. Score games pitch-by-pit
 ```sh
 git clone https://github.com/aq1027/dugout.git
 cd dugout
-npm install
+npm ci
 npm run dev
 ```
 
@@ -66,21 +66,33 @@ src/
 ├── engine/           # Game engine (deriveGameState) and stats engine
 ├── hooks/            # Theme provider
 ├── models/           # TypeScript interfaces (Game, PlayEvent, Lineup, etc.)
-├── pages/            # Route pages (Home, Teams, Games, GamePage)
-├── db.ts             # Dexie database schema
+├── pages/            # Route pages (Home, Teams, Games, GamePage, Stats)
+├── db/               # Dexie schema and JSON export/import
 └── utils/            # ID generation helpers
 ```
+
+## Planning with Spec Kit
+
+See the [roadmap](docs/ROADMAP.md) and [project constitution](.specify/memory/constitution.md). The repository includes Spec Kit 1.5.1 templates and Codex skills. Work on one spec at a time. Start the next item with `$speckit-specify`, clarify open questions, then use `$speckit-plan`, `$speckit-tasks`, `$speckit-analyze` and `$speckit-implement` on that feature branch. Routine maintenance can use a separate commit.
 
 ## Contributing
 
 1. Clone the repo (`git clone https://github.com/aq1027/dugout.git`)
 2. Create a feature branch (`git checkout -b feature/my-feature`)
-3. **Run tests and type-check before pushing:**
+3. **Run lint, tests, type checking and the production build before pushing.**
    ```sh
-   npx tsc --noEmit && npx vitest run
+   npm run check
    ```
 4. Commit your changes
 5. Push your branch and open a PR
+
+Use `npm run typecheck` for a quick check of both TypeScript projects.
+
+## Releases
+
+During 0.x development, bump the minor version for new features or incompatible changes and the patch version for compatible fixes. For example, from v0.1.4 a fix ships as v0.1.5 and the next feature release ships as v0.2.0. Document any data migration before releasing incompatible changes. After 1.0, incompatible changes require a major release.
+
+Keep completed work under Unreleased in [the changelog](docs/CHANGELOG.md). At release time, group the changes under the new version, update the package and lockfile together with `npm version minor --no-git-tag-version` or its patch equivalent, and run `npm run check`. Tag the released commit once. Leave published tags intact.
 
 ## License
 

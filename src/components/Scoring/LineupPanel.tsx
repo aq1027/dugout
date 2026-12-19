@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
 import type { Id, OccupiableBase, PositionNumber } from '../../models/common';
 import { POSITION_LABELS } from '../../models/common';
 import type { Game, DerivedGameState } from '../../models/game';
@@ -120,7 +120,7 @@ export function LineupPanel({ game, state, players, teamPlayers, isAway, onGameU
   };
 
   // ─── Commit a substitution ──────────────────
-  const commitSub = useCallback((slotIndex: number, newPlayerId: Id, pos: PositionNumber, subType: Substitution['type']) => {
+  const commitSub = (slotIndex: number, newPlayerId: Id, pos: PositionNumber, subType: Substitution['type']) => {
     const lineupKey = isAway ? 'awayLineup' : 'homeLineup';
     const lineup = { ...game[lineupKey] };
     const slot = slots[slotIndex];
@@ -163,10 +163,10 @@ export function LineupPanel({ game, state, players, teamPlayers, isAway, onGameU
     // pre-substitution game and silently revert the lineup change.
     onGameUpdateWithEvent(updatedGame, subEvent);
     setAction(null);
-  }, [game, isAway, slots, state, onGameUpdateWithEvent]);
+  };
 
   // ─── Position change (same player) ─────────
-  const handlePosChange = useCallback((slotIndex: number, newPos: PositionNumber) => {
+  const handlePosChange = (slotIndex: number, newPos: PositionNumber) => {
     const lineupKey = isAway ? 'awayLineup' : 'homeLineup';
     const lineup = { ...game[lineupKey] };
     const slot = slots[slotIndex];
@@ -181,10 +181,10 @@ export function LineupPanel({ game, state, players, teamPlayers, isAway, onGameU
     };
     lineup.substitutions = [...lineup.substitutions, sub];
     onGameUpdate({ ...game, [lineupKey]: lineup, updatedAt: new Date().toISOString() });
-  }, [game, isAway, slots, state, onGameUpdate]);
+  };
 
   // ─── Swap positions between two lineup players ─────
-  const handleSwap = useCallback((slotA: number, slotB: number) => {
+  const handleSwap = (slotA: number, slotB: number) => {
     const lineupKey = isAway ? 'awayLineup' : 'homeLineup';
     const lineup = { ...game[lineupKey] };
     const a = slots[slotA];
@@ -203,10 +203,10 @@ export function LineupPanel({ game, state, players, teamPlayers, isAway, onGameU
     lineup.substitutions = [...lineup.substitutions, subA, subB];
     onGameUpdate({ ...game, [lineupKey]: lineup, updatedAt: new Date().toISOString() });
     setAction(null);
-  }, [game, isAway, slots, state, onGameUpdate]);
+  };
 
   // ─── New pitcher from bench ─────────────────
-  const handleNewPitcher = useCallback((newPlayerId: Id) => {
+  const handleNewPitcher = (newPlayerId: Id) => {
     const lineupKey = isAway ? 'awayLineup' : 'homeLineup';
     const lineup = { ...game[lineupKey] };
     const pitcherSlotIdx = slots.findIndex(s => s.position === 1);
@@ -238,7 +238,7 @@ export function LineupPanel({ game, state, players, teamPlayers, isAway, onGameU
     // Single write — see commitSub
     onGameUpdateWithEvent(updatedGame, subEvent);
     setAction(null);
-  }, [game, isAway, slots, state, onGameUpdateWithEvent]);
+  };
 
   // Position duplicate check
   const posCounts = new Map<PositionNumber, number>();

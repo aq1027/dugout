@@ -67,7 +67,7 @@ export function getDefaultRunnerStates(
       applyErrorDefaults(runners);
       break;
     case 'dropped_third_strike':
-      applyDroppedKDefaults(runners);
+      // The scorer decides whether the batter reached safely.
       break;
     case 'wild_pitch':
     case 'passed_ball':
@@ -252,12 +252,6 @@ function applyErrorDefaults(runners: RunnerDefault[]): void {
   const batter = find(runners, 'batter');
   if (batter) { batter.to = 'first'; batter.confidence = 'high'; }
   // Runners: unclear without context, leave unresolved so user decides
-}
-
-// ─── Dropped third strike defaults ──────────────
-
-function applyDroppedKDefaults(_runners: RunnerDefault[]): void {
-  // Batter may be safe or out — unclear, leave for user
 }
 
 // ─── WP / PB defaults ──────────────────────────

@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
 import type { Id, Base } from '../../models/common';
 import type { RunnerMovement, PlayEvent } from '../../models/play';
 import type { DerivedGameState, Game } from '../../models/game';
@@ -35,15 +35,15 @@ export function BetweenABPanel({ game, state, players, onEvent }: BetweenABPanel
     return p.lastName || p.firstName || (p.number != null ? `#${p.number}` : '??');
   };
 
-  const reset = useCallback(() => {
+  const reset = () => {
     setAction(null);
     setSelectedRunner(null);
     setSelectedBase(null);
     setPickoffBase(null);
     setWpPbRunners([]);
-  }, []);
+  };
 
-  const makeBaseEvent = useCallback(() => {
+  const makeBaseEvent = () => {
     const makeCommon = () => ({
       id: generateId(),
       timestamp: new Date().toISOString(),
@@ -146,9 +146,9 @@ export function BetweenABPanel({ game, state, players, onEvent }: BetweenABPanel
     }
 
     // Pickoffs are recorded by handlePickoff, which needs the safe/out result
-  }, [action, selectedRunner, selectedBase, wpPbRunners, state, runnersOnBase, game, onEvent, reset]);
+  };
 
-  const handlePickoff = useCallback((successful: boolean) => {
+  const handlePickoff = (successful: boolean) => {
     if (!selectedRunner || !pickoffBase) return;
     const runner = runnersOnBase.find(r => r.id === selectedRunner);
     if (!runner) return;
@@ -187,7 +187,7 @@ export function BetweenABPanel({ game, state, players, onEvent }: BetweenABPanel
     };
     onEvent(event);
     reset();
-  }, [selectedRunner, pickoffBase, runnersOnBase, state, game, onEvent, reset]);
+  };
 
   // Mound visit warning
   const isAwayBatting = state.halfInning === 'top';

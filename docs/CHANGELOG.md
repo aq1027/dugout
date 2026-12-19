@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Updated dependencies and aligned pull request and deployment checks on Node 24. Both run lint, tests and a production build that checks both TypeScript projects.
+- Removed redundant React callbacks and prevented stale roster loads from replacing a newer team selection.
+
 ## v0.1.4
 
 Correctness release. None of these were reported from a game — they were found by reading the engine against the v0.1.2 rules audit. Several were rules v0.1.2 documented and marked done without a working implementation behind them.
