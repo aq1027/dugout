@@ -4,7 +4,7 @@ Work through one spec at a time. Only the active item gets a spec directory. Mov
 
 ## Active
 
-**001 · Correct batter credit after substitutions** — Make the current batter and recorded play agree with the lineup, preserve earlier credits and verify undo. A silent scoring error can affect every later trip through the batting order.
+**[001 · Correct batter credit after substitutions](../specs/001-fix-batter-credit/spec.md)** — Make the current batter and recorded play agree with the lineup, preserve earlier credits and verify undo. A silent scoring error can affect every later trip through the batting order.
 
 ## Next specs
 
