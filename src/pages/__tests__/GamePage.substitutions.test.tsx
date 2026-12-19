@@ -330,3 +330,117 @@ describe.each([
     expect(rowNumbers(await screen.findByText('#1 Alex Lee'), 2)).toEqual([2, 1])
   })
 })
+
+describe('Substitution recovery', () => {
+  function expectTurn(name: string, count: string, pitches: number) {
+    expect(document.querySelector('.batter-name')?.textContent).toBe(name)
+    expect(document.querySelector('.count-display')?.textContent).toBe(count)
+    expect(document.querySelector('.pitches')?.textContent).toBe(`${pitches} pitches`)
+  }
+
+  it.each([
+    { pitches: [], count: '0-0', sequence: ['in_play'] },
+    { pitches: ['Ball', 'Ball', 'Looking'], count: '2-1', sequence: ['ball', 'ball', 'strike_looking', 'in_play'] },
+  ])('reopens both saved states and undoes a single at $count before undoing the substitution', async ({
+    pitches, count, sequence,
+  }) => {
+    const game = standardGame()
+    const { tap, sub, saved, remount } = await startGame(game)
+    await tap('Away')
+    await sub(0, 'Pinch Hit')
+    await tap('#11 Blake Lee')
+    const changed = await saved(1)
+    await remount()
+    expectTurn('#11 Blake Lee', '0-0', 0)
+    expect(await saved(1)).toEqual(changed)
+    expect(changed.awayLineup.substitutions).toHaveLength(1)
+    expect(computeBattingStats(changed.events, 'a11').pa).toBe(0)
+
+    await tap(...pitches, 'In Play →', '1B', 'Record Play ✓')
+    const completed = await saved(2)
+    await remount()
+    expectTurn('#2 Player 2', '0-0', sequence.length)
+    expect(await saved(2)).toEqual(completed)
+    expect(completed.events[1].pitchSequence.map(p => p.result)).toEqual(sequence)
+    expect(deriveGameState(completed)).toMatchObject({ awayHits: 1, awayBatterIndex: 1, bases: { first: 'a11' } })
+    expect(computeBattingStats(completed.events, 'a11')).toMatchObject({ pa: 1, h: 1 })
+    expect(computeBattingStats(completed.events, 'a1').pa).toBe(0)
+    expect(document.querySelector('.base-first.occupied')).not.toBeNull()
+
+    await tap('↩ Undo', 'Undo')
+    const withoutHit = await saved(1)
+    expectTurn('#11 Blake Lee', count, pitches.length)
+    expect(withoutHit.events).toEqual(changed.events)
+    expect(withoutHit.awayLineup).toEqual(changed.awayLineup)
+    expect(deriveGameState(withoutHit)).toMatchObject({ awayHits: 0, awayBatterIndex: 0, bases: { first: null } })
+    expect(document.querySelector('.base.occupied')).toBeNull()
+
+    await tap('↩ Undo', 'Undo')
+    const original = await saved(0)
+    expectTurn('#1 Alex Lee', count, pitches.length)
+    expect(original.awayLineup).toEqual(game.awayLineup)
+    expect(deriveGameState(original)).toEqual(deriveGameState(game))
+    expect((screen.getByText('↩ Undo') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('restores Blake after undoing only Casey and keeps the earlier runner and pitches', async () => {
+    const { tap, sub, saved, remount } = await startGame()
+    await tap('In Play →', '1B', 'Record Play ✓', 'Away')
+    await sub(1, 'Pinch Hit')
+    await tap('#11 Blake Lee')
+    const first = await saved(2)
+    await sub(1, 'Pinch Hit')
+    await tap('#12 Casey 12')
+    await saved(3)
+    await remount()
+    expectTurn('#12 Casey 12', '0-0', 1)
+    await tap('Ball', '↩ Undo', 'Undo')
+    const restored = await saved(2)
+    expectTurn('#11 Blake Lee', '1-0', 2)
+    expect(restored.events).toEqual(first.events)
+    expect(restored.awayLineup).toEqual(first.awayLineup)
+    expect(deriveGameState(restored)).toMatchObject({ bases: { first: 'a1' }, awayHits: 1 })
+    await tap('In Play →', '1B', 'Record Play ✓')
+    const result = await saved(3)
+    expect(result.events[2]).toMatchObject({
+      batterId: 'a11', pitchSequence: [{ result: 'ball' }, { result: 'in_play' }],
+    })
+    expect(deriveGameState(result).bases).toEqual({ first: 'a11', second: 'a1', third: null })
+    expect(computeBattingStats(result.events, 'a12').pa).toBe(0)
+    expectTurn('#3 Player 3', '0-0', 3)
+  })
+
+  it.each([
+    { slot: 0, batter: '#11 Blake Lee', outgoing: 'a1' },
+    { slot: 3, batter: '#1 Alex Lee', outgoing: 'a4' },
+  ])('keeps all four pitches when undoing a change to $outgoing until Undo Pitch', async ({
+    slot, batter, outgoing,
+  }) => {
+    const { tap, sub, saved } = await startGame()
+    await tap('Ball', 'Ball', 'Looking', 'Away')
+    expectTurn('#1 Alex Lee', '2-1', 3)
+    await sub(slot, 'Pinch Hit')
+    await tap('#11 Blake Lee')
+    expectTurn(batter, '2-1', 3)
+    expect((await saved(1)).events[0]).toMatchObject({
+      type: 'substitution', outPlayerId: outgoing, inPlayerId: 'a11', pitchSequence: [],
+    })
+    await tap('Ball')
+    expectTurn(batter, '3-1', 4)
+    await tap('↩ Undo', 'Undo')
+    const undone = await saved(0)
+    expectTurn('#1 Alex Lee', '3-1', 4)
+    expect(undone.awayLineup.substitutions).toHaveLength(0)
+    await tap('↩ Undo Pitch')
+    expectTurn('#1 Alex Lee', '2-1', 3)
+    expect(await saved(0)).toEqual(undone)
+
+    // Complete the appearance to check the actual pitches as well as the live count.
+    await tap('In Play →', '1B', 'Record Play ✓')
+    const record = await saved(1)
+    expect(record.events[0].batterId).toBe('a1')
+    expect(record.events[0].pitchSequence.map(p => p.result)).toEqual(['ball', 'ball', 'strike_looking', 'in_play'])
+    expect(deriveGameState(record)).toMatchObject({ awayHits: 1, bases: { first: 'a1' } })
+    expectTurn('#2 Player 2', '0-0', 4)
+  })
+})

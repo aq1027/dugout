@@ -268,6 +268,38 @@ describe('Substitutions — undo', () => {
     expect(reverted.events).toHaveLength(1);
     expect(reverted.awayLineup.substitutions).toHaveLength(1);
   });
+
+  it('restores each occupant without reviving Casey through a later position edit', () => {
+    const game = makeGame({ events: [single('a1')] });
+    const opponent = makeSub(game, false, { orderSlot: 1, inPlayerId: 'h11', subType: 'defensive' });
+    const before = commitWithEvent(opponent.updatedGame, opponent.event);
+    const first = makeSub(before, true, { orderSlot: 1, inPlayerId: 'Blake' });
+    const withBlake = commitWithEvent(first.updatedGame, first.event);
+    const second = makeSub(withBlake, true, { orderSlot: 1, inPlayerId: 'Casey' });
+    const withCasey = commitWithEvent(second.updatedGame, second.event);
+
+    // Position changes have no event, so undo leaves this edit in the lineup.
+    const edit: Substitution = {
+      inning: 1, outs: 0, type: 'defensive', orderSlot: 1,
+      outPlayerId: 'Casey', inPlayerId: 'Casey', position: 8,
+    };
+    withCasey.awayLineup.substitutions.push(edit);
+    const original = structuredClone(withCasey);
+    const reverted = undoLastEventWithLineup(withCasey);
+    expect(reverted.events).toEqual(withBlake.events);
+    expect(reverted.awayLineup.substitutions).toEqual([...withBlake.awayLineup.substitutions, edit]);
+    expect(resolveLineupSlots(reverted.awayLineup)[1]).toEqual({ playerId: 'Blake', position: 8 });
+
+    const starter = undoLastEventWithLineup(reverted);
+    expect(starter.events).toEqual(before.events);
+    expect(starter.awayLineup.substitutions).toEqual([edit]);
+    expect(resolveLineupSlots(starter.awayLineup)[1]).toEqual({ playerId: 'a2', position: 8 });
+    for (const restored of [reverted, starter]) {
+      expect(restored.homeLineup).toEqual(original.homeLineup);
+      expect(deriveGameState(restored)).toEqual(deriveGameState(before));
+    }
+    expect(withCasey).toEqual(original);
+  });
 });
 
 describe('Resolving lineup history', () => {

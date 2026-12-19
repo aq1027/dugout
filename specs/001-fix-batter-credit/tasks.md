@@ -63,12 +63,14 @@ Paths in tasks are relative to the repository root. Each story has its own accep
 
 **Goal** Restore the correct player after reopening or undoing, preserving pitches on substitution undo. Covers FR-006 and SC-003.
 
-- [ ] T023 [P] [US3] In src/engine/__tests__/scenarios-substitutions.test.ts, exercise undoLastEventWithLineup with chained changes and a remaining same-player position edit after undo. Verify the previous occupant returns and earlier plays and the opposite lineup stay unchanged.
-- [ ] T024 [P] [US3] In src/pages/__tests__/GamePage.substitutions.test.tsx, cover the four Story 3 scenarios. Remount after saved substitution and after the hit, undo hit then sub, undo Casey to Blake, and exercise 2–1 → substitute → ball → Undo → Undo Pitch. Assert player, bases, saved totals, pitch sequence and pitcher total at each applicable step.
-- [ ] T025 [US3] In src/pages/GamePage.tsx, verify and retain the inning, half and batting-index key through occupant changes. Reuse undoLastEventWithLineup and pitchesToRestoreAfterUndo for completed appearances. Preserve the mounted panel's live pitches on substitution undo per [data-model.md](data-model.md#lifecycle-and-invariants) for PlayEvent.pitchSequence. Make only corrections needed by T023–T024.
-- [ ] T026 [US3] Run the recovery cases in src/pages/__tests__/GamePage.substitutions.test.tsx. Verify Alex returns at 3–1 with four pitches and separate Undo Pitch restores 2–1 with three. Confirm a saved substitution or hit survives remount without duplication.
+- [X] T023 [P] [US3] In src/engine/__tests__/scenarios-substitutions.test.ts, exercise undoLastEventWithLineup with chained changes and a remaining same-player position edit after undo. Verify the previous occupant returns and earlier plays and the opposite lineup stay unchanged.
+- [X] T024 [P] [US3] In src/pages/__tests__/GamePage.substitutions.test.tsx, cover the four Story 3 scenarios. Remount after saved substitution and after the hit, undo hit then sub, undo Casey to Blake, and exercise 2–1 → substitute → ball → Undo → Undo Pitch. Assert player, bases, saved totals, pitch sequence and pitcher total at each applicable step.
+- [X] T025 [US3] In src/pages/GamePage.tsx, verify and retain the inning, half and batting-index key through occupant changes. Reuse undoLastEventWithLineup and pitchesToRestoreAfterUndo for completed appearances. Preserve the mounted panel's live pitches on substitution undo per [data-model.md](data-model.md#lifecycle-and-invariants) for PlayEvent.pitchSequence. Make only corrections needed by T023–T024.
+- [X] T026 [US3] Run the recovery cases in src/pages/__tests__/GamePage.substitutions.test.tsx. Verify Alex returns at 3–1 with four pitches and separate Undo Pitch restores 2–1 with three. Confirm a saved substitution or hit survives remount without duplication.
 
 **Independent test** Reopen after a saved pinch-hit single and undo twice. Expect Blake, then Alex, with no hit or runner left. Separately undo a mid-count replacement and check that only Undo Pitch removes a pitch.
+
+**T026 verification** · All five page recovery cases passed with the existing GamePage key and undo helpers. Headless Chrome 159.0.8154.108 served the production preview from the service worker while offline. Reopening through Games preserved the substitution and the single in both baseball and softball. Undo restored Blake, then Alex, and removed the hit and runner. The chained substitution and 3–1 count checks also passed offline. Connectivity was restored after each run.
 
 ## Phase 6 — Release checks and documentation
 
