@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-18
 
-**Status**: Draft
+**Status**: Implemented and [verified](quickstart.md#acceptance-review), pending merge
 
 **Input**: A scorer can bring in a pinch hitter and see the new player in the lineup while the scoring screen still names the starter. The starter then gets the replacement's hit. Make the scoring screen and player records agree with the lineup.
 

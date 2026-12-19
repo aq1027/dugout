@@ -4,7 +4,7 @@
 
 ## Run from the repository root
 
-Use Node 24, npm and an isolated browser profile. These instructions target the implementation branch once the planned tests and dev dependencies exist.
+Use Node 24, npm and an isolated browser profile.
 
 ```sh
 npm ci
@@ -14,7 +14,7 @@ npm run check
 npm run preview
 ```
 
-First run the new pinch-hit test on the original scoring path. It must fail because the starter remains at the plate. After the fix all tests, lint, type checks and the PWA build must pass. The initial planning baseline was 234 passing tests across 13 files. Both page suites load the shared src/pages/__tests__/gamePageFixture.tsx helper. Run them together to validate the fixture. These files are planned for implementation.
+Before the fix, the pinch-hit test showed Alex at the plate even though the saved substitution and highlighted row both showed Blake. On the implementation branch, all tests, lint, type checks and the PWA build must pass. Run both page suites together to validate their shared [game fixture](../../src/pages/__tests__/gamePageFixture.tsx).
 
 ## Set up a repeatable game
 
@@ -59,3 +59,19 @@ Repeat key cases in softball and with the last batting slot due. Check a positio
 ## Two-way player totals
 
 Use a separate DH-enabled game with “Pitcher also bats (two-way)” selected. Give Alex a single as the designated hitter. On that slot’s next turn, substitute Blake into the batting slot and record a groundout. Compare the change from the two players in Box and Stats. Alex contributes one hit in one at-bat and Blake contributes no hits in one at-bat. Other appearances by teammates still count. Check the team filter and all-teams view. Give Alex one more single in a second game with the same roster. Stats must now show two plate appearances and two hits for Alex across the games. Verify both batting sides with automated fixtures.
+
+## Acceptance review
+
+On 2026-12-18, a clean install on Node 24.24.0 passed all 286 tests across 15 files, including 25 substitution engine tests and 41 scoring page tests. ESLint, both TypeScript projects and the production PWA build passed.
+
+The production checks used isolated profiles in headless Chrome 159.0.8154.108 at 390 × 844. The first-play and two-way checks used teams created through New Game. The rotation and offline checks used seeded rosters and games. All scoring actions used the app controls.
+
+| Area | Result |
+| --- | --- |
+| First appearance | All ten home and away cases passed. The highlighted player, plate, saved IDs, Logs, Box and Stats agreed. The automated tests also verified a single write, no extra reads or requests, and no pitch-history scans for batter selection. |
+| Pending plays | Open pickers, SUB P, runner destinations, both Back steps, Record Play and automatic home runs passed. Undo stayed disabled after prior base, out, half-inning, inning and substitution events. The interaction suite also rejected a stale confirmation. |
+| Rotation and history | Baseball and softball preserved Alex’s double and Blake’s single through Casey’s entry. Position swaps, opposing changes and a nonbatting pitcher change preserved the 2–1 count and final-slot wrap. |
+| Two-way totals | Box and Stats counted each result once. Both Stats filters showed two appearances and two hits for Alex across two games. The page tests covered both teams and multiple appearances in one game. |
+| Offline recovery | Chrome confirmed service-worker control and served reloads offline. In both sports, reopening through Games preserved the substitution and then the hit. Undo returned Blake, then Alex. Undoing a live substitution kept four pitches at 3–1. Undo Pitch returned to three pitches at 2–1. Connectivity was restored afterward. |
+
+All scenarios in this guide passed. Browser checks were limited to Chrome. Recovering unsaved pitches after a reload remains a separate [roadmap item](../../docs/ROADMAP.md#1-recover-a-live-at-bat).

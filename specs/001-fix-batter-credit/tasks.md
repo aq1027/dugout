@@ -74,9 +74,9 @@ Paths in tasks are relative to the repository root. Each story has its own accep
 
 ## Phase 6 — Release checks and documentation
 
-- [ ] T027 [P] Document the scoring fix, pending runner and Undo restrictions, two-way player totals and count preservation under Unreleased in docs/CHANGELOG.md. Explain that earlier recorded credits stay intact.
-- [ ] T028 [P] Run `npm run check` from package.json. Verify lint, engine and interaction tests, both TypeScript projects and the production PWA build pass.
-- [ ] T029 Run `npm run preview` and complete specs/001-fix-batter-credit/quickstart.md against the production build in an isolated browser profile. Confirm service-worker control, go offline, reopen each saved state via Games and repeat the undo checks. Record the browser, outcomes and any unverified cases in the review.
+- [X] T027 [P] Document the scoring fix, pending runner and Undo restrictions, two-way player totals and count preservation under Unreleased in docs/CHANGELOG.md. Explain that earlier recorded credits stay intact.
+- [X] T028 [P] Run `npm run check` from package.json. Verify lint, engine and interaction tests, both TypeScript projects and the production PWA build pass.
+- [X] T029 Run `npm run preview` and complete specs/001-fix-batter-credit/quickstart.md against the production build in an isolated browser profile. Confirm service-worker control, go offline, reopen each saved state via Games and repeat the undo checks. Record the browser, outcomes and any unverified cases in the review.
 
 ## Dependencies and execution order
 
