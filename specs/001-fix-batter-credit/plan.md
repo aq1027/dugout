@@ -4,14 +4,14 @@
 
 ## Summary
 
-Resolve the current batting slot from the team's starting order and substitutions once, then use the same identity for the lineup, at-bat display, saved batter and runner movements. Protect the batter and runners during a pending play and disable game-level Undo. Count each player’s results once per game even when they fill two roles. Preserve the live pitches when undoing a substitution at pitch entry. Leave past results and the saved game format intact.
+Resolve the current batting slot from the team's starting order and substitutions once, then use the same identity for the lineup, at-bat display, saved batter and runner movements. Protect the batter and runners during a pending play and disable game-level Undo. Count each player’s results once per game even when they fill two roles. Preserve the live pitches when undoing a substitution at pitch entry. Preserve existing records. For new appearances, save the fielding pitcher’s ID alongside the batter’s ID so position swaps can be replayed accurately.
 
 ## Technical Context
 
 | Area | Decision |
 | --- | --- |
 | Language and platform | TypeScript 5.9, React 19, React Router 7, Vite 8. Offline-first browser PWA for phones and desktop. Node 24 in CI. |
-| Storage | Dexie 4 and IndexedDB. Existing game, lineup and play records. No migration, new service or runtime dependency. |
+| Storage | Dexie 4 and IndexedDB. New appearances include an optional pitcher ID on the existing play record. No migration, new service or runtime dependency. |
 | Tests | Vitest 4. Keep engine tests in Node. Add jsdom, @testing-library/react, @testing-library/dom, @testing-library/user-event and fake-indexeddb as dev dependencies for the page test. Pin compatible versions through the lockfile during implementation. |
 | Performance and scale | Two lineups in one local game. After normal game replay, resolve the batter in linear time over slots and substitutions, independent of pitch history. Require zero extra taps, network calls or database reads for selection. |
 | Boundaries | Existing eligibility, order size and inherited-count rules. Exclude historical repairs, pitch recovery across reload, DP/FLEX, new pitcher rules and a general browser test suite. |
@@ -81,6 +81,10 @@ Pass false to UndoButton’s canUndo while either pending phase is active. Reche
 
 Retain the inning, half and batting indices as the at-bat component key. Exclude occupant ID and event count from that key so substitution and undo preserve pitch state. Reuse the combined substitution write, `undoLastEventWithLineup` and `pitchesToRestoreAfterUndo`. Verify the difference between undoing a completed appearance and undoing only the replacement. Test a position-only record after a replacement followed by undo, so the departed player cannot reappear.
 
+### 5. Recheck runners and pitchers (FR-007 and FR-008)
+
+Tie the lineup picker and between-pitch controls to the last saved event. Validate the targeted slot and occupied base again before saving. Resolve the fielding pitcher once for the display, pickoffs and completed appearances. For older plays use the [lineup history fallback](data-model.md#existing-persisted-records).
+
 ## Verification and handoff
 
 | Criterion | Automated proof | Manual proof |
@@ -89,5 +93,6 @@ Retain the inning, half and batting indices as the at-bat component key. Exclude
 | FR-001a | Batter and runners on base, open pickers, both Back steps, global Undo, SUB P and automatic completion | Verify explanation and no queued replacement |
 | SC-002 | Pinch runner, chained changes, two-way totals across games, same surname, opposing team, position-only edit, order wrap | Score the rotation with distinct player numbers |
 | SC-003 | All four recovery scenarios, including 2–1 → 3–1 → undo substitution → undo pitch | Reopen saved states offline on a cached production build |
+| SC-004 | Runner eligibility, two-way slots, stale decisions, pitcher changes, pickoffs and older records | Repeat the [five review checks](quickstart.md#review-regressions) on the production build |
 
 Planning ends with the design artifacts. Generate the implementation task list separately with `$speckit-tasks`.

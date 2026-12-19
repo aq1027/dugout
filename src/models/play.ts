@@ -48,6 +48,8 @@ interface BasePlayEvent {
   outsBefore: number;
   /** Batter ID (null for between-AB events) */
   batterId: Id | null;
+  /** Fielding pitcher at completion. Older appearances lack this snapshot. */
+  pitcherId?: Id;
   /** Pitch sequence for this at-bat up to this event */
   pitchSequence: Pitch[];
   /** Resulting baserunner movements */

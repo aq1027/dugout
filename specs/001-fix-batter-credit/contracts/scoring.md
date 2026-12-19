@@ -20,6 +20,12 @@ Protect the batting side’s current slot and every runner on base when In Play 
 
 Disable top-bar Undo throughout both pending screens. Reject a previously opened confirmation if the play is now pending, even if the last event was unrelated. Leave saved history, count, bases, outs, inning, side and pending choices unchanged on rejection. Never queue an action. Show “Record the play or go back to pitch entry before replacing a batter or runner or using Undo.” Back within the play remains available. At pitch entry, Undo Pitch removes one pitch and top-bar Undo follows the existing event-history rules.
 
+## Runner and pitcher changes
+
+- Only batting slots offer Pinch Hit and Pinch Run. A two-way player's separate pitcher row remains available for a defensive change. Use the actual batting order length, including a pitcher who bats when everyone bats.
+- Pinch Run requires the selected player to occupy a base for the batting team. Recheck the player and base on save. Recording or undoing an event closes any open substitution picker and between-pitch decision. Reopen WP or PB to choose destinations for the current runners.
+- Both safe and successful pickoffs use the fielding pitcher shown on screen. If no pitcher is assigned, Pickoff is unavailable. A pitching change by the batting team leaves the fielding pitcher's count intact. Position swaps preserve earlier totals. New completed appearances count toward the pitcher who finishes them.
+
 ## Recorded credit
 
 - Single, walk and HBP with empty bases leave the replacement on first. A strikeout or groundout adds one out. Each outcome records one appearance for the replacement and advances once.

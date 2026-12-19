@@ -290,7 +290,7 @@ function applyRunnerMovements(bases: BaseState, movements: RunnerMovement[]): vo
   }
 }
 
-function getBattingOrderSize(rules: GameRules, lineupLength?: number): number {
+export function getBattingOrderSize(rules: GameRules, lineupLength?: number): number {
   if (rules.everyoneBats && lineupLength) return lineupLength;
   return rules.playersPerSide;
 }

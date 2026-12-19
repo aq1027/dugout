@@ -8,6 +8,7 @@ import { getDefaultRunnerStates } from '../../engine/autoAdvance';
 
 interface BetweenABPanelProps {
   game: Game;
+  pitcherId: Id | undefined;
   state: DerivedGameState;
   players: Map<Id, Player>;
   onEvent: (event: PlayEvent) => void;
@@ -15,7 +16,7 @@ interface BetweenABPanelProps {
 
 type BetweenAction = 'stolen_base' | 'caught_stealing' | 'wild_pitch' | 'passed_ball' | 'balk' | 'mound_visit' | 'timeout' | 'pickoff' | null;
 
-export function BetweenABPanel({ game, state, players, onEvent }: BetweenABPanelProps) {
+export function BetweenABPanel({ game, state, players, pitcherId, onEvent }: BetweenABPanelProps) {
   const [action, setAction] = useState<BetweenAction>(null);
   const [selectedRunner, setSelectedRunner] = useState<Id | null>(null);
   const [selectedBase, setSelectedBase] = useState<Base | null>(null);
@@ -149,7 +150,7 @@ export function BetweenABPanel({ game, state, players, onEvent }: BetweenABPanel
   };
 
   const handlePickoff = (successful: boolean) => {
-    if (!selectedRunner || !pickoffBase) return;
+    if (!pitcherId || !selectedRunner || !pickoffBase) return;
     const runner = runnersOnBase.find(r => r.id === selectedRunner);
     if (!runner) return;
 
@@ -162,15 +163,6 @@ export function BetweenABPanel({ game, state, players, onEvent }: BetweenABPanel
       batterId: null,
       pitchSequence: [],
     });
-
-    // Get current pitcher
-    const isAwayBatting = state.halfInning === 'top';
-    const pitcherLineup = isAwayBatting ? game.homeLineup : game.awayLineup;
-    const pitcherSlot = pitcherLineup.startingOrder.find((_, i) => {
-      const defSlot = pitcherLineup.startingOrder[i];
-      return defSlot.position === 1;
-    });
-    const pitcherId = pitcherSlot?.playerId ?? '';
 
     const mvs: RunnerMovement[] = successful
       ? [{ runnerId: selectedRunner, from: runner.base, to: 'out' }]
@@ -221,7 +213,7 @@ export function BetweenABPanel({ game, state, players, onEvent }: BetweenABPanel
           </>
         )}
         {hasRunners && (
-          <button onClick={() => setAction('pickoff')}>Pickoff</button>
+          <button disabled={!pitcherId} onClick={() => setAction('pickoff')}>Pickoff</button>
         )}
         <button onClick={() => setAction('mound_visit')} style={visitWarning ? { color: 'orange' } : visitLimitReached ? { color: 'red' } : undefined}>
           Mound Visit{visitLimit !== null ? ` (${defensiveVisits}/${visitLimit})` : ''}

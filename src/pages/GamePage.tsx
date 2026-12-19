@@ -6,8 +6,8 @@ import type { Player } from '../models/player'
 import { displayPlayerName } from '../models/player'
 import type { Id, Count } from '../models/common'
 import type { PlayEvent, Pitch, SubstitutionEvent } from '../models/play'
-import { deriveGameState, undoLastEventWithLineup, pitchesToRestoreAfterUndo } from '../engine/gameEngine'
-import { resolveLineupSlots, selectActiveBatter } from '../engine/lineup'
+import { deriveGameState, getBattingOrderSize, undoLastEventWithLineup, pitchesToRestoreAfterUndo } from '../engine/gameEngine'
+import { countCommittedPitches, resolveLineupSlots, selectActiveBatter } from '../engine/lineup'
 import { Scoreboard } from '../components/Scoring/Scoreboard'
 import { GameStateDisplay } from '../components/Scoring/GameStateDisplay'
 import { LineScore } from '../components/Scoring/LineScore'
@@ -75,7 +75,14 @@ export function GamePage() {
     // Replay ignores anything after the final out, so recording it would only
     // store a play that never shows up. The panels are hidden once the game is
     // over; this covers a tap that lands in the same tick.
-    if (deriveGameState(current).isGameOver) return
+    const latest = deriveGameState(current)
+    if (latest.isGameOver) return
+    // A substitution or Undo can change the runner before a confirmation lands.
+    if (event.type === 'wild_pitch' || event.type === 'passed_ball') {
+      if (event.runnerMovements.some(({ from, runnerId }) =>
+        from === 'batter' || from === 'home' || latest.bases[from] !== runnerId
+      )) return
+    }
     setRestoredPitches(null)
     await commitGame({
       ...current,
@@ -162,20 +169,28 @@ export function GamePage() {
   const batter = selectActiveBatter(slots, state)
 
   // Only saved bases matter here. Tentative destinations live in AtBatPanel.
-  const canReplace = (index: number) => {
+  const canReplace = (index: number, type?: SubstitutionEvent['subType']) => {
     if (!showLineup || !slots[showLineup][index]) return false
     const battingSide = batter.isAway ? 'away' : 'home'
+    const order = slots[showLineup]
+    const onBase = Object.values(state.bases).includes(order[index].playerId)
+    // A two-way player's extra pitcher row can have the same ID as the DH.
+    if (type === 'pinch_hitter' || type === 'pinch_runner') {
+      if (index >= getBattingOrderSize(game.rules, order.length)) return false
+      if (type === 'pinch_runner' && (showLineup !== battingSide || !onBase)) return false
+    }
     if (!pending || showLineup !== battingSide) return true
-    const target = slots[showLineup][index]
-    return index !== batter.orderIndex && !Object.values(state.bases).includes(target.playerId)
+    return index !== batter.orderIndex && !onBase
   }
 
   // Apply a game mutation (e.g. a lineup change) and record its event as ONE
   // write. Splitting these caused the substitution bug: the event write was
   // built from a pre-substitution `game` and reverted the roster change.
   const handleGameUpdateWithEvent = async (updatedGame: Game, event: SubstitutionEvent) => {
-    if (!showLineup || gameRef.current !== game || !canReplace(event.orderSlot)) return
+    if (!showLineup || gameRef.current !== game || !canReplace(event.orderSlot, event.subType)) return
     if (slots[showLineup][event.orderSlot].playerId !== event.outPlayerId) return
+    if (event.subType === 'pinch_runner' &&
+        (!event.replacedRunnerBase || state.bases[event.replacedRunnerBase] !== event.outPlayerId)) return
     setRestoredPitches(null)
     await commitGame({
       ...updatedGame,
@@ -191,29 +206,9 @@ export function GamePage() {
   const pitchingSlots = batter.isAway ? slots.home : slots.away
   const currentPitcher = pitchingSlots.find(slot => slot.position === 1)?.playerId
 
-  // Count committed pitches for current pitcher
-  // Walk events in order, tracking pitcher changes via SubstitutionEvents
-  let committedPitchCount = 0
-  if (currentPitcher) {
-    // Track the active pitcher for each fielding side as we walk events
-    const activePitcher: { top: Id | null; bottom: Id | null } = {
-      top: game.homeLineup.startingOrder.find(s => s.position === 1)?.playerId ?? null,
-      bottom: game.awayLineup.startingOrder.find(s => s.position === 1)?.playerId ?? null,
-    }
-    for (const e of game.events) {
-      if (e.type === 'substitution' && e.position === 1 && e.subType === 'pitching_change') {
-        // Update the active pitcher for the fielding side
-        const fieldingSide = e.halfInning === 'top' ? 'top' : 'bottom'
-        activePitcher[fieldingSide] = e.inPlayerId
-      }
-      if (e.pitchSequence && e.pitchSequence.length > 0) {
-        const fieldingSide = e.halfInning
-        if (activePitcher[fieldingSide] === currentPitcher) {
-          committedPitchCount += e.pitchSequence.length
-        }
-      }
-    }
-  }
+  const committedPitchCount = currentPitcher
+    ? countCommittedPitches(game, state.halfInning, currentPitcher)
+    : 0
 
   const pitcherDisplay = currentPitcher ? (() => {
     const p = players.get(currentPitcher)
@@ -338,9 +333,10 @@ export function GamePage() {
             </div>
           )}
 
+          {/* Picker choices and runner decisions belong to the current event history. */}
           {showLineup && (
             <LineupPanel
-              key={showLineup}
+              key={`${showLineup}-${game.events.at(-1)?.id}`}
               slots={slots[showLineup]}
               batter={batter}
               canReplace={canReplace}
@@ -358,7 +354,14 @@ export function GamePage() {
 
           {/* A steal or pickoff would change the bases beneath a pending play. */}
           {!pending && (
-            <BetweenABPanel game={game} state={state} players={players} onEvent={handleEvent} />
+            <BetweenABPanel
+              key={`${game.events.at(-1)?.id}-${currentPitcher}`}
+              pitcherId={currentPitcher}
+              game={game}
+              state={state}
+              players={players}
+              onEvent={handleEvent}
+            />
           )}
 
           {/* At-bat panel (pitches → outcome → runners) */}
@@ -369,7 +372,7 @@ export function GamePage() {
             setPhase={setPhase}
             state={state}
             players={players}
-            onEvent={handleEvent}
+            onEvent={event => handleEvent(currentPitcher ? { ...event, pitcherId: currentPitcher } : event)}
             restoredPitches={restoredPitches}
             onCountChange={setLiveCount}
             onPitchCountChange={setLivePitchCount}

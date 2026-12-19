@@ -17,7 +17,7 @@ interface LineupPanelProps {
   isAway: boolean;
   slots: LineupSlot[];
   batter: ActiveBatter;
-  canReplace: (slot: number) => boolean;
+  canReplace: (slot: number, type?: Substitution['type']) => boolean;
   /** Game-only mutation (position change / swap) — records no event */
   onGameUpdate: (updatedGame: Game) => void;
   /** Game mutation + its event, persisted as a single write */
@@ -290,10 +290,10 @@ export function LineupPanel({
               {isActive(i) && action!.step === 'pick-type' && (
                 <div className="lineup-sub-picker">
                   <span className="lineup-sub-label">Action:</span>
-                  <button className="lineup-sub-option" disabled={blocked} onClick={() => setAction({ slot: i, step: 'pick-player', type: 'pinch_hitter' })}>
+                  <button className="lineup-sub-option" disabled={!canReplace(i, 'pinch_hitter')} onClick={() => setAction({ slot: i, step: 'pick-player', type: 'pinch_hitter' })}>
                     Pinch Hit
                   </button>
-                  <button className="lineup-sub-option" disabled={blocked} onClick={() => setAction({ slot: i, step: 'pick-player', type: 'pinch_runner' })}>
+                  <button className="lineup-sub-option" disabled={!canReplace(i, 'pinch_runner')} onClick={() => setAction({ slot: i, step: 'pick-player', type: 'pinch_runner' })}>
                     Pinch Run
                   </button>
                   <button className="lineup-sub-option" disabled={blocked} onClick={() => setAction({ slot: i, step: 'pick-player', type: 'defensive' })}>
@@ -317,7 +317,7 @@ export function LineupPanel({
                     <span className="lineup-sub-label">No bench players available</span>
                   )}
                   {benchPlayers.map(p => (
-                    <button key={p.id} className="lineup-sub-option" disabled={blocked} onClick={() =>
+                    <button key={p.id} className="lineup-sub-option" disabled={!canReplace(i, action!.type)} onClick={() =>
                       commitSub(i, p.id, action!.type!)
                     }>
                       {pShort(p)}

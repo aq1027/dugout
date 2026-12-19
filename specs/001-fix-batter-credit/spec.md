@@ -85,6 +85,8 @@ As a scorer, I want undo and reopening a game to respect the substitutions still
 - **FR-004**: A pinch runner or defensive replacement taking a batting slot MUST inherit future turns in that slot. Existing plays MUST keep their original attribution. Each player’s batting results MUST contribute exactly once per game to player and team totals, even if the player has multiple roles.
 - **FR-005**: Changes outside the slot MUST leave its batter unchanged. A defensive position change alone MUST preserve batting order.
 - **FR-006**: Reopening offline and undoing a play or substitution MUST reflect the latest remaining occupant, with no duplicate credit or lost earlier results. At pitch entry, undoing a batter substitution MUST preserve the full live pitch sequence, current count and pitcher's total, including pitches thrown after the substitution.
+- **FR-007** — Pinch hits and pinch runs MUST target a batting slot. A pinch run MUST replace the runner currently on the recorded base. A substitution or Undo that changes the runners MUST invalidate open wild pitch and passed ball decisions.
+- **FR-008** — Pickoff attempts and newly completed pitch sequences MUST identify the current fielding pitcher. A team changing pitchers while batting MUST leave its opponent’s pitch total unchanged.
 
 ### Key Entities
 
@@ -99,6 +101,7 @@ As a scorer, I want undo and reopening a game to respect the substitutions still
 - **SC-001**: Across the five first-play outcomes in Story 1 for each team, all ten cases show the same player in the lineup, at the plate and in the recorded result, with zero extra scorer actions.
 - **SC-002**: In the chained substitution scenario, all earlier hits stay with their original players and only the latest occupant receives the next result. The two-way scenario in Story 2 adds exactly two plate appearances, two at-bats and one hit across Alex and Blake.
 - **SC-003**: All four recovery scenarios return the expected player and totals after each step, with no duplicate appearances or pitches. Undoing the substitution at 3–1 leaves the count at 3–1.
+- **SC-004** — The [five review checks](quickstart.md#review-regressions) preserve runner and pitcher identity. Box and the scoreboard agree on the run. After a change by the batting team, the opposing pitch count goes from 11 to 12, stays at 12 after reload, and the incoming pitcher starts the next half at zero.
 
 ## Assumptions
 

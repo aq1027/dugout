@@ -10,9 +10,11 @@
 | [Lineup](../../src/models/lineup.ts) | startingOrder, substitutions | Keep the ordered starting slots and apply substitutions chronologically. |
 | [LineupSlot](../../src/models/lineup.ts) | playerId, position | Identify a slot by side and zero-based index. Identify its occupant by player ID, independently of position and name. |
 | Substitution | orderSlot, outPlayerId, inPlayerId, position, type, inning, outs | Append in chronological order. For a new substitution, the outgoing ID must be the current occupant. A pinch runner also needs the occupied base on the corresponding event. |
-| [PlayEvent](../../src/models/play.ts) | batterId, pitchSequence, runnerMovements, inning, halfInning | Each completed appearance carries the batter who completed it. Every movement from batter uses that same player ID. Preserve other runners' IDs. Substitution events carry no batting credit. |
+| [PlayEvent](../../src/models/play.ts) | batterId, pitcherId, pitchSequence, runnerMovements, inning, halfInning | Each completed appearance carries the batter who completed it. Every movement from batter uses that same player ID. Preserve other runners' IDs. Substitution events carry no batting credit. |
 
-No new persistent fields, IndexedDB version, migration or export format. Existing games resolve future turns from their stored lineup history. Previously recorded results keep their original IDs, including any historical errors.
+New completed appearances include an optional `pitcherId` for the pitcher who finished the appearance. Pickoffs still require this ID. The game retains the existing convention of counting a completed sequence together. Splitting an inherited count between pitchers remains a separate [roadmap question](../../docs/ROADMAP.md). No IndexedDB version change, migration or rewrite of saved events is needed.
+
+For older appearances without that ID, start with the fielding team's original pitcher. Apply pitcher replacements from that lineup in event order, even when the team made the change while batting. Count only pitches from the half in which that team fields. Position-only swaps have no corresponding play event, so their exact timing cannot be reconstructed for older appearances.
 
 ## Derived values
 

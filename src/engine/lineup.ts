@@ -1,4 +1,5 @@
-import type { DerivedGameState } from '../models/game';
+import type { Id, InningHalfType } from '../models/common';
+import type { DerivedGameState, Game } from '../models/game';
 import type { Lineup, LineupSlot } from '../models/lineup';
 
 /** Replay the lineup without rewriting starter or substitution history. */
@@ -26,3 +27,25 @@ export function selectActiveBatter(slots: { away: LineupSlot[]; home: LineupSlot
 }
 
 export type ActiveBatter = ReturnType<typeof selectActiveBatter>;
+
+/** Count a pitcher's saved sequences. Live pitches stay with the at-bat panel. */
+export function countCommittedPitches(game: Game, half: InningHalfType, pitcherId: Id): number {
+  const lineup = half === 'top' ? game.homeLineup : game.awayLineup;
+  let legacyPitcher = lineup.startingOrder.find(slot => slot.position === 1)?.playerId;
+  // Either team can replace its pitcher in either half. For older appearances,
+  // identify changes by incoming player in this team's history, even while batting.
+  const replacements = new Set(lineup.substitutions
+    .filter(sub => sub.position === 1 && sub.inPlayerId !== sub.outPlayerId)
+    .map(sub => sub.inPlayerId));
+
+  let count = 0;
+  for (const event of game.events) {
+    if (event.type === 'substitution' && event.position === 1 && replacements.has(event.inPlayerId)) {
+      legacyPitcher = event.inPlayerId;
+    }
+    if (event.halfInning === half && (event.pitcherId ?? legacyPitcher) === pitcherId) {
+      count += event.pitchSequence?.length ?? 0;
+    }
+  }
+  return count;
+}

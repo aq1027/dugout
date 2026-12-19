@@ -218,7 +218,7 @@ describe.each(['baseball', 'softball'] as const)('%s batting order', sport => {
     game.awayLineup.startingOrder[8].position = 10
     game.awayLineup.startingOrder.push({ position: 1, playerId: 'a12' })
     game.events = A.slice(0, 8).map(id => homeRun(id))
-    const { tap, sub, saved } = await startGame(game)
+    const { tap, sub, saved, remount } = await startGame(game)
     const checkTurn = () => {
       expect(document.querySelector('.batter-name')?.textContent).toBe('#9 Player 9')
       screen.getByText('2-1')
@@ -244,6 +244,17 @@ describe.each(['baseball', 'softball'] as const)('%s batting order', sport => {
     expect((await saved(11)).events.at(-1)?.batterId).toBe('a9')
     expect(document.querySelector('.batter-name')?.textContent).toBe('#1 Alex Lee')
     expect(document.querySelector('.current-batter .lineup-order')?.textContent).toBe('1')
+    screen.getByText('12 pitches')
+    await remount()
+    screen.getByText('12 pitches')
+    for (let i = 0; i < 3; i++) await tap('Looking', 'Looking', 'Looking')
+    screen.getByText('0 pitches')
+    await tap('In Play →', '1B', 'Record Play ✓')
+    screen.getByText('1 pitches')
+    await tap('↩ Undo', 'Undo')
+    screen.getByText('0 pitches')
+    await tap('↩ Undo', 'Undo')
+    screen.getByText('20 pitches')
   })
 })
 
@@ -266,6 +277,24 @@ describe.each([
     }
     return game
   }
+
+  it('allows a pinch runner for the batting slot only and keeps the separate pitcher', async () => {
+    const { tap, sub, saved } = await startGame(twoWayGame())
+    await tap('In Play →', '1B', 'Record Play ✓', team)
+    await sub(9, 'Pinch Run')
+    for (const label of ['Pinch Run', 'Pinch Hit']) {
+      expect((screen.getByText(label) as HTMLButtonElement).disabled).toBe(true)
+    }
+    expect((screen.getByText('Defensive Sub') as HTMLButtonElement).disabled).toBe(false)
+    await sub(0, 'Pinch Run')
+    await tap('#11 Blake Lee')
+    const record = await saved(opponents + 2)
+    expect(record[lineup].substitutions).toMatchObject([{ orderSlot: 0, outPlayerId: alex, inPlayerId: blake }])
+    expect(deriveGameState(record).bases.first).toBe(blake)
+    expect(document.querySelector('.lineup-panel-pitcher')?.textContent).toContain('#1 Alex Lee')
+    for (let i = 2; i <= 9; i++) await tap('In Play →', 'HR')
+    expect(document.querySelector('.batter-name')?.textContent).toBe('#11 Blake Lee')
+  })
 
   function checkBox(ab: number, hits: number) {
     const box = within(screen.getByText(`Batters - ${team}`).closest('table')!)
@@ -443,4 +472,39 @@ describe('Substitution recovery', () => {
     expect(deriveGameState(record)).toMatchObject({ awayHits: 1, bases: { first: 'a1' } })
     expectTurn('#2 Player 2', '0-0', 4)
   })
+})
+
+it('records both pickoff results for the reliever and counts pitches after a position swap', async () => {
+  const { tap, saved, remount } = await startGame()
+  await tap('In Play →', '1B', 'Record Play ✓', 'Home', 'SUB P', '#11 Blake Lee')
+  await tap('Pickoff', 'Lee (1B)', 'Safe (Attempt)', 'Pickoff', 'Lee (1B)', 'Out! ✓')
+  const record = await saved(4)
+  expect(record.events.slice(2)).toMatchObject([
+    { type: 'pickoff_attempt', pitcherId: 'h11', successful: false },
+    { type: 'pickoff_attempt', pitcherId: 'h11', successful: true },
+  ])
+  await tap('In Play →', 'HR', 'SUB P', '#2 Player 2 (C)')
+  screen.getByText('0 pitches')
+  await tap('Ball', 'In Play →', '1B', 'Record Play ✓', 'Pickoff', '3 (1B)', 'Safe (Attempt)')
+  expect((await saved(7)).events.at(-1)).toMatchObject({ type: 'pickoff_attempt', pitcherId: 'h2' })
+  screen.getByText('2 pitches')
+  await remount()
+  screen.getByText('2 pitches')
+  await tap('Home', 'SUB P', '#11 Blake Lee (C)')
+  screen.getByText('1 pitches')
+})
+
+it('allows a pinch runner for a pitcher batting tenth when everyone bats', async () => {
+  const game = standardGame()
+  game.rules.everyoneBats = true
+  game.awayLineup.startingOrder[8].position = 10
+  game.awayLineup.startingOrder.push({ playerId: 'a12', position: 1 })
+  game.events = A.map(id => homeRun(id))
+  const { tap, sub, saved } = await startGame(game)
+  await tap('In Play →', '1B', 'Record Play ✓', 'Away')
+  await sub(9, 'Pinch Run')
+  await tap('#11 Blake Lee')
+  const record = await saved(11)
+  expect(record.events.at(-1)).toMatchObject({ orderSlot: 9, replacedRunnerBase: 'first', outPlayerId: 'a12' })
+  expect(deriveGameState(record).bases.first).toBe('a11')
 })

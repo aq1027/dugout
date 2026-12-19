@@ -10,7 +10,7 @@ import type { PlayEvent } from '../../models/play';
 import type { Substitution } from '../../models/lineup';
 import type { Id, PositionNumber } from '../../models/common';
 import { deriveGameState, undoLastEventWithLineup } from '../gameEngine';
-import { resolveLineupSlots, selectActiveBatter } from '../lineup';
+import { countCommittedPitches, resolveLineupSlots, selectActiveBatter } from '../lineup';
 import { makeGame, makeLineup, homeRun, single, A, H, tid } from './scenario-helpers';
 
 // ─── Helpers ────────────────────────────────────
@@ -440,4 +440,19 @@ describe('Batting rotation after substitutions', () => {
     expect(resolveLineupSlots(updatedGame.homeLineup)[1].playerId).toBe('h11');
     expectTurns(commitWithEvent(updatedGame, event), [...A, 'a1']);
   });
+});
+
+it('counts older pitch sequences by the lineup that made each change, even while batting', () => {
+  const game = makeGame({ events: [homeRun('a1')] });
+  const away = makeSub(game, true, { orderSlot: 0, inPlayerId: 'away-relief', subType: 'pitching_change' });
+  const afterAway = commitWithEvent(away.updatedGame, away.event);
+  afterAway.events.push(homeRun('a2'));
+  const home = makeSub(afterAway, false, { orderSlot: 0, inPlayerId: 'home-relief', subType: 'defensive' });
+  const afterBoth = commitWithEvent(home.updatedGame, home.event);
+  afterBoth.events.push(homeRun('a3'), homeRun('h1', [], { halfInning: 'bottom' }));
+
+  expect(countCommittedPitches(afterBoth, 'top', 'h1')).toBe(2);
+  expect(countCommittedPitches(afterBoth, 'top', 'home-relief')).toBe(1);
+  expect(countCommittedPitches(afterBoth, 'bottom', 'away-relief')).toBe(1);
+  expect(countCommittedPitches(afterBoth, 'bottom', 'a1')).toBe(0);
 });

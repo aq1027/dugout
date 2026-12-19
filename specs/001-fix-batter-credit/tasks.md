@@ -78,6 +78,15 @@ Paths in tasks are relative to the repository root. Each story has its own accep
 - [X] T028 [P] Run `npm run check` from package.json. Verify lint, engine and interaction tests, both TypeScript projects and the production PWA build pass.
 - [X] T029 Run `npm run preview` and complete specs/001-fix-batter-credit/quickstart.md against the production build in an isolated browser profile. Confirm service-worker control, go offline, reopen each saved state via Games and repeat the undo checks. Record the browser, outcomes and any unverified cases in the review.
 
+## Phase 7 — Review follow-up
+
+- [X] T030 Reproduce the five review findings in src/pages/__tests__/GamePage.pending-play.test.tsx and GamePage.substitutions.test.tsx before changing scoring code.
+- [X] T031 In GamePage and BetweenABPanel, discard stale wild pitch and passed ball decisions on substitution or Undo. Verify saved movements and Box runs.
+- [X] T032 In GamePage and LineupPanel, restrict offensive substitutions to batting slots and pinch runs to current runners. Recheck the selection at save and retire stale pickers.
+- [X] T033 Use the resolved fielding pitcher for pickoffs and pitch counts. Test changes by either team, position swaps, earlier games, reload and Undo.
+- [X] T034 Repeat `npm run check` and the production browser checks in quickstart.md, including the review cases.
+- [X] T035 Record the acceptance results, scoring contract and compatibility decisions in this spec and update docs/CHANGELOG.md.
+
 ## Dependencies and execution order
 
 Complete setup and the shared foundation first. In each story run the new tests before changing production code and confirm any failure reflects the intended regression. US1 supplies live batter selection for US2 and US3. US3 uses US2's chained replacement scenario. Finish both before release checks.
@@ -88,6 +97,7 @@ US1   T008 → (T009 + T010) → T011 → (T012 + T013) → T014 → T015
 US2   (T016 + T017) → T018 → (T019 + T020 + T021) → T022
 US3   (T023 + T024) → T025 → T026
 Final (T027 + T028) → T029
+Review T030 → T031 → T032 → T033 → T034 → T035
 ```
 
 ## Parallel examples

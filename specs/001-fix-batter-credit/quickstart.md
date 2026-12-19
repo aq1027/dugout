@@ -60,9 +60,17 @@ Repeat key cases in softball and with the last batting slot due. Check a positio
 
 Use a separate DH-enabled game with “Pitcher also bats (two-way)” selected. Give Alex a single as the designated hitter. On that slot’s next turn, substitute Blake into the batting slot and record a groundout. Compare the change from the two players in Box and Stats. Alex contributes one hit in one at-bat and Blake contributes no hits in one at-bat. Other appearances by teammates still count. Check the team filter and all-teams view. Give Alex one more single in a second game with the same roster. Stats must now show two plate appearances and two hits for Alex across the games. Verify both batting sides with automated fixtures.
 
+## Review regressions
+
+1. Open WP with Alex on first. Pinch-run Blake for Alex. Confirm the draft closes, reopen WP and advance Blake to second. In a fresh game with Alex on third, pinch-run Blake, open WP and undo the substitution. Reopen WP and score Alex. Check the saved runner, scoreboard and Box. Repeat both cases with PB.
+2. Open Pinch Run for Alex on first. Record a double with Alex scoring. The picker must close and Pinch Run must be disabled for Alex.
+3. With Alex both DH and pitcher, record a single. Check that Pinch Hit and Pinch Run are disabled on the extra pitcher row. Pinch-run Blake in the DH slot. Alex still pitches and Blake bats on the next turn.
+4. Start with eight one-pitch home runs. At 2–1 on the ninth batter, change the batting team's nonbatting pitcher. Check 11 pitches before the home run, 12 afterward and 12 on reload. Strike out three batters. The incoming pitcher starts at zero and has one after a first-pitch single. Repeat in softball.
+5. After a single, replace the fielding pitcher. Record a safe pickoff attempt and a successful one. Verify both saved pitcher IDs. Record a first-pitch home run. Move a teammate to pitcher, record a two-pitch single and a safe pickoff, then reload. Verify the new pitcher's ID and two pitches. Move the previous pitcher back and verify the earlier one-pitch total.
+
 ## Acceptance review
 
-On 2026-12-18, a clean install on Node 24.24.0 passed all 286 tests across 15 files, including 25 substitution engine tests and 41 scoring page tests. ESLint, both TypeScript projects and the production PWA build passed.
+On 2026-12-18, the original clean install passed 286 tests. After the review fixes, `npm run check` on Node 24.24.0 passed all 293 tests across 15 files, including 26 substitution engine tests and 47 scoring page tests. ESLint, both TypeScript projects and the production PWA build passed.
 
 The production checks used isolated profiles in headless Chrome 159.0.8154.108 at 390 × 844. The first-play and two-way checks used teams created through New Game. The rotation and offline checks used seeded rosters and games. All scoring actions used the app controls.
 
@@ -72,6 +80,8 @@ The production checks used isolated profiles in headless Chrome 159.0.8154.108 a
 | Pending plays | Open pickers, SUB P, runner destinations, both Back steps, Record Play and automatic home runs passed. Undo stayed disabled after prior base, out, half-inning, inning and substitution events. The interaction suite also rejected a stale confirmation. |
 | Rotation and history | Baseball and softball preserved Alex’s double and Blake’s single through Casey’s entry. Position swaps, opposing changes and a nonbatting pitcher change preserved the 2–1 count and final-slot wrap. |
 | Two-way totals | Box and Stats counted each result once. Both Stats filters showed two appearances and two hits for Alex across two games. The page tests covered both teams and multiple appearances in one game. |
+| Runner selections | WP and PB reopened with the correct runners after replacement and Undo. Box credited the restored run. The pinch-run picker closed after scoring. Only the two-way player's batting slot accepted Blake. The automated suite also covered a pitcher batting tenth. |
+| Pitching credit | Both sports showed 11 → 12 pitches, 12 on reload and 0 → 1 in the next half. Chrome verified both pickoff results and a position swap followed by reload. Automated tests also covered Undo across the half and older games without pitcher IDs. |
 | Offline recovery | Chrome confirmed service-worker control and served reloads offline. In both sports, reopening through Games preserved the substitution and then the hit. Undo returned Blake, then Alex. Undoing a live substitution kept four pitches at 3–1. Undo Pitch returned to three pitches at 2–1. Connectivity was restored afterward. |
 
 All scenarios in this guide passed. Browser checks were limited to Chrome. Recovering unsaved pitches after a reload remains a separate [roadmap item](../../docs/ROADMAP.md#1-recover-a-live-at-bat).

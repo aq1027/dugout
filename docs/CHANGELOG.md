@@ -8,6 +8,8 @@
 - After **In Play**, record the play or go back to pitch entry before replacing the batter or a runner, using game-level **Undo**, or recording a separate between-pitch event. Going back from runner assignments to outcome selection keeps these restrictions in place.
 - Changing the batter or undoing a substitution keeps the live count and every pitch thrown in that appearance. Use **Undo Pitch** to remove the last pitch.
 - Stats now counts each plate appearance once when the same player pitches and bats as the designated hitter. This also corrects team batting averages for existing games.
+- A pinch runner must replace someone on base in a batting slot. For a two-way player, use the batting row. After a runner changes or you use **Undo**, reopen **WP** or **PB** to choose destinations for the current runners.
+- Changing pitchers while batting now leaves the opposing pitcher’s count intact. Pickoffs and newly recorded pitch sequences follow the current pitcher, including after position swaps. Older games retain their recorded plays.
 
 ### Maintenance
 
