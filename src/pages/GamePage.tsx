@@ -5,12 +5,13 @@ import type { Game } from '../models/game'
 import type { Player } from '../models/player'
 import { displayPlayerName } from '../models/player'
 import type { Id, Count } from '../models/common'
-import type { PlayEvent, Pitch } from '../models/play'
+import type { PlayEvent, Pitch, SubstitutionEvent } from '../models/play'
 import { deriveGameState, undoLastEventWithLineup, pitchesToRestoreAfterUndo } from '../engine/gameEngine'
+import { resolveLineupSlots, selectActiveBatter } from '../engine/lineup'
 import { Scoreboard } from '../components/Scoring/Scoreboard'
 import { GameStateDisplay } from '../components/Scoring/GameStateDisplay'
 import { LineScore } from '../components/Scoring/LineScore'
-import { AtBatPanel } from '../components/Scoring/AtBatPanel'
+import { AtBatPanel, type ScoringPhase } from '../components/Scoring/AtBatPanel'
 import { BetweenABPanel } from '../components/Scoring/BetweenABPanel'
 import { UndoButton, ConfirmDialog } from '../components/Scoring/UndoButton'
 import { LineupPanel } from '../components/Scoring/LineupPanel'
@@ -27,6 +28,8 @@ export function GamePage() {
   const [players, setPlayers] = useState<Map<Id, Player>>(new Map())
   const [showLineScore, setShowLineScore] = useState(false)
   const [showLog, setShowLog] = useState(false)
+  const [phase, setPhase] = useState<ScoringPhase>('pitch')
+  const pending = phase !== 'pitch'
   const [liveCount, setLiveCount] = useState<Count>({ balls: 0, strikes: 0 })
   const [showLineup, setShowLineup] = useState<'away' | 'home' | null>(null)
   const [confirmAction, setConfirmAction] = useState<'end' | 'cancel' | 'delete' | null>(null)
@@ -82,25 +85,12 @@ export function GamePage() {
     })
   }, [commitGame])
 
-  // Apply a game mutation (e.g. a lineup change) and record its event as ONE
-  // write. Splitting these caused the substitution bug: the event write was
-  // built from a pre-substitution `game` and reverted the roster change.
-  const handleGameUpdateWithEvent = useCallback(async (updatedGame: Game, event: PlayEvent) => {
-    setRestoredPitches(null)
-    await commitGame({
-      ...updatedGame,
-      events: [...updatedGame.events, event],
-      status: 'in_progress',
-      updatedAt: new Date().toISOString(),
-    })
-  }, [commitGame])
-
   // Undo last event — also reverts the lineup if the event was a substitution.
   // Stays available after the engine calls the game (walk-off, mercy rule) so a
   // mis-recorded final play can be taken back; only marking it Final locks it.
   const handleUndo = useCallback(async () => {
     const current = gameRef.current
-    if (!current) return
+    if (!current || pending) return
     const reverted = undoLastEventWithLineup(current)
     // Undoing a completed at-bat puts its batter back up with the count they
     // had before the final pitch. For any other event this is null: the panel
@@ -111,12 +101,13 @@ export function GamePage() {
       status: reverted.events.length === 0 ? 'setup' : 'in_progress',
       updatedAt: new Date().toISOString(),
     })
-  }, [commitGame])
+  }, [commitGame, pending])
 
   // End game (mark as final)
   const handleEndGame = useCallback(async () => {
     const current = gameRef.current
     if (!current) return
+    setPhase('pitch')
     await commitGame({ ...current, status: 'final', updatedAt: new Date().toISOString() })
     setConfirmAction(null)
   }, [commitGame])
@@ -125,6 +116,7 @@ export function GamePage() {
   const handleCancelGame = useCallback(async () => {
     const current = gameRef.current
     if (!current) return
+    setPhase('pitch')
     await commitGame({ ...current, status: 'suspended', updatedAt: new Date().toISOString() })
     setConfirmAction(null)
   }, [commitGame])
@@ -163,18 +155,41 @@ export function GamePage() {
   }
 
   const state = deriveGameState(game)
+  const slots = {
+    away: resolveLineupSlots(game.awayLineup),
+    home: resolveLineupSlots(game.homeLineup),
+  }
+  const batter = selectActiveBatter(slots, state)
+
+  // Only saved bases matter here. Tentative destinations live in AtBatPanel.
+  const canReplace = (index: number) => {
+    if (!showLineup || !slots[showLineup][index]) return false
+    const battingSide = batter.isAway ? 'away' : 'home'
+    if (!pending || showLineup !== battingSide) return true
+    const target = slots[showLineup][index]
+    return index !== batter.orderIndex && !Object.values(state.bases).includes(target.playerId)
+  }
+
+  // Apply a game mutation (e.g. a lineup change) and record its event as ONE
+  // write. Splitting these caused the substitution bug: the event write was
+  // built from a pre-substitution `game` and reverted the roster change.
+  const handleGameUpdateWithEvent = async (updatedGame: Game, event: SubstitutionEvent) => {
+    if (!showLineup || gameRef.current !== game || !canReplace(event.orderSlot)) return
+    if (slots[showLineup][event.orderSlot].playerId !== event.outPlayerId) return
+    setRestoredPitches(null)
+    await commitGame({
+      ...updatedGame,
+      events: [...updatedGame.events, event],
+      status: 'in_progress',
+      updatedAt: new Date().toISOString(),
+    })
+  }
 
   // Determine batting/pitching teams & current pitcher
   const battingTeamName = state.halfInning === 'top' ? game.awayTeamName : game.homeTeamName
   const pitchingTeamName = state.halfInning === 'top' ? game.homeTeamName : game.awayTeamName
-  const pitchingLineup = state.halfInning === 'top' ? game.homeLineup : game.awayLineup
-
-  // Current pitcher is position 1 in the pitching lineup (accounting for subs)
-  const pitchingSubs = [...pitchingLineup.substitutions].reverse()
-  const pitchingSub = pitchingSubs.find(s => s.position === 1)
-  const currentPitcher = pitchingSub
-    ? pitchingSub.inPlayerId
-    : (pitchingLineup.startingOrder.find(s => s.position === 1)?.playerId ?? null)
+  const pitchingSlots = batter.isAway ? slots.home : slots.away
+  const currentPitcher = pitchingSlots.find(slot => slot.position === 1)?.playerId
 
   // Count committed pitches for current pitcher
   // Walk events in order, tracking pitcher changes via SubstitutionEvents
@@ -214,7 +229,8 @@ export function GamePage() {
         <div className="bar-actions">
           {game.status !== 'final' && game.status !== 'suspended' && (
             <>
-              <UndoButton canUndo={game.events.length > 0} onUndo={handleUndo} />
+              {/* Discard any open confirmation when entering a play. */}
+              <UndoButton key={pending ? 'pending' : 'ready'} canUndo={!pending && game.events.length > 0} onUndo={handleUndo} />
               <button onClick={() => setConfirmAction('end')}>End</button>
               {!state.isGameOver && <button onClick={() => setConfirmAction('cancel')}>Cancel</button>}
             </>
@@ -316,8 +332,18 @@ export function GamePage() {
             </button>
           </div>
 
+          {pending && (
+            <div className="helper-hint" role="status">
+              Record the play or go back to pitch entry before replacing a batter or runner or using Undo.
+            </div>
+          )}
+
           {showLineup && (
             <LineupPanel
+              key={showLineup}
+              slots={slots[showLineup]}
+              batter={batter}
+              canReplace={canReplace}
               game={game}
               state={state}
               players={players}
@@ -330,18 +356,17 @@ export function GamePage() {
             />
           )}
 
-          {/* Between-AB events (SB, CS, WP, PB, Balk, Mound Visit, Timeout, Pickoff) */}
-          <BetweenABPanel
-            game={game}
-            state={state}
-            players={players}
-            onEvent={handleEvent}
-          />
+          {/* A steal or pickoff would change the bases beneath a pending play. */}
+          {!pending && (
+            <BetweenABPanel game={game} state={state} players={players} onEvent={handleEvent} />
+          )}
 
           {/* At-bat panel (pitches → outcome → runners) */}
           <AtBatPanel
             key={`${state.inning}-${state.halfInning}-${state.awayBatterIndex}-${state.homeBatterIndex}`}
-            game={game}
+            batter={batter}
+            phase={phase}
+            setPhase={setPhase}
             state={state}
             players={players}
             onEvent={handleEvent}
